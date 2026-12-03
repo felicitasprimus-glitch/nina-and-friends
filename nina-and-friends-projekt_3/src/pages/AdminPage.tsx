@@ -2163,6 +2163,28 @@ interface TerminInfo {
   erinnern?: boolean;
 }
 
+interface Erinnerung {
+  art: "tage" | "stunden";
+  wert: number;
+  stunde?: number;
+}
+
+// Gilt, solange nichts eigenes gespeichert ist
+const ERINNERUNG_STANDARD: Erinnerung[] = [
+  { art: "tage", wert: 1, stunde: 18 },
+  { art: "stunden", wert: 1 },
+];
+
+// "1 Tag vorher um 18:00 Uhr"
+function erinnerungText(r: Erinnerung): string {
+  if (r.art === "stunden") {
+    return r.wert === 1 ? "1 Stunde vor Beginn" : r.wert + " Stunden vor Beginn";
+  }
+  const tage = r.wert === 1 ? "1 Tag vorher" : r.wert + " Tage vorher";
+  const stunde = String(r.stunde ?? 0).padStart(2, "0");
+  return tage + " um " + stunde + ":00 Uhr";
+}
+
 function TerminVerwaltung({
   token,
   abmelden,
@@ -2184,12 +2206,22 @@ function TerminVerwaltung({
   const [link, setLink] = useState("");
   const [erinnern, setErinnern] = useState(true);
 
+  // Wann die Erinnerungen verschickt werden
+  const [regeln, setRegeln] = useState<Erinnerung[]>(ERINNERUNG_STANDARD);
+  const [neuArt, setNeuArt] = useState<"tage" | "stunden">("tage");
+  const [neuWert, setNeuWert] = useState("1");
+  const [neuStunde, setNeuStunde] = useState("18");
+
   const laden = useCallback(async () => {
     setLaedt(true);
     setFehler("");
     try {
       const d = await api("termine");
       setTermine(d.termine || []);
+      const e = await api("erinnerungen");
+      setRegeln(
+        Array.isArray(e.erinnerungen) ? e.erinnerungen : ERINNERUNG_STANDARD
+      );
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Fehler beim Laden.");
     } finally {
@@ -2200,6 +2232,57 @@ function TerminVerwaltung({
   useEffect(() => {
     laden();
   }, [laden]);
+
+  // --- Erinnerungs-Zeitpunkte ---
+  const regelnSpeichern = async (liste: Erinnerung[]) => {
+    setRegeln(liste);
+    setFehler("");
+    try {
+      await api("erinnerungen", {
+        method: "POST",
+        body: JSON.stringify({ erinnerungen: liste }),
+      });
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
+      await laden();
+    }
+  };
+
+  const regelEntfernen = (i: number) =>
+    regelnSpeichern(regeln.filter((_, n) => n !== i));
+
+  const regelHinzufuegen = () => {
+    const wert = parseInt(neuWert, 10);
+    if (!Number.isFinite(wert) || wert < 1) {
+      setFehler("Bitte eine Zahl ab 1 eingeben.");
+      return;
+    }
+    if (neuArt === "tage" && wert > 60) {
+      setFehler("H\u00F6chstens 60 Tage vorher.");
+      return;
+    }
+    if (neuArt === "stunden" && wert > 48) {
+      setFehler("H\u00F6chstens 48 Stunden vorher.");
+      return;
+    }
+    const neu: Erinnerung =
+      neuArt === "tage"
+        ? { art: "tage", wert, stunde: parseInt(neuStunde, 10) || 0 }
+        : { art: "stunden", wert };
+
+    // Dieselbe Erinnerung nicht zweimal
+    const schonDa = regeln.some(
+      (r) =>
+        r.art === neu.art &&
+        r.wert === neu.wert &&
+        (r.art === "stunden" || r.stunde === neu.stunde)
+    );
+    if (schonDa) {
+      setFehler("Diese Erinnerung gibt es schon.");
+      return;
+    }
+    regelnSpeichern([...regeln, neu]);
+  };
 
   const formularLeeren = () => {
     setBearbeitet("");
@@ -2367,7 +2450,7 @@ function TerminVerwaltung({
             onChange={(e) => setErinnern(e.target.checked)}
             className="h-4 w-4 accent-taupe-500"
           />
-          {"Push-Erinnerung schicken (am Vortag 18 Uhr und eine Stunde vorher)"}
+          {"Push-Erinnerung schicken (Zeitpunkte weiter unten einstellbar)"}
         </label>
 
         {fehler ? (
@@ -2400,6 +2483,101 @@ function TerminVerwaltung({
             </button>
           ) : null}
         </div>
+      </div>
+
+      <h2 className="mb-2 text-[15px] font-semibold text-ink">
+        {"Wann die Erinnerungen kommen"}
+      </h2>
+      <p className="mb-3 text-[12.5px] text-ink-mute">
+        {"Gilt f\u00FCr alle Termine, bei denen die Push-Erinnerung angehakt ist. Verschickt wird immer zur vollen Stunde."}
+      </p>
+
+      <div className="mb-3 space-y-2">
+        {regeln.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-greige-300 px-4 py-5 text-center text-[13px] text-ink-mute">
+            {"Keine Erinnerung eingestellt \u2013 es wird nichts verschickt."}
+          </div>
+        ) : (
+          regeln.map((r, i) => (
+            <div
+              key={r.art + "-" + r.wert + "-" + (r.stunde ?? "") + "-" + i}
+              className="flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
+                <Clock className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+                {erinnerungText(r)}
+              </span>
+              <button
+                type="button"
+                onClick={() => regelEntfernen(i)}
+                aria-label="Erinnerung entfernen"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="mb-6 rounded-xl border border-greige-200 bg-white p-3">
+        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+          Wann
+        </label>
+        <select
+          value={neuArt}
+          onChange={(e) =>
+            setNeuArt(e.target.value === "stunden" ? "stunden" : "tage")
+          }
+          className="mb-3 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400"
+        >
+          <option value="tage">{"Tage vorher \u2013 zu einer festen Uhrzeit"}</option>
+          <option value="stunden">{"Stunden vor Beginn"}</option>
+        </select>
+
+        <div className="mb-3 flex gap-2">
+          <div className="flex-1">
+            <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+              {neuArt === "tage" ? "Tage" : "Stunden"}
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={neuWert}
+              onChange={(e) => setNeuWert(e.target.value)}
+              className="h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[15px] outline-none focus:border-taupe-400"
+            />
+          </div>
+          {neuArt === "tage" ? (
+            <div className="flex-1">
+              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+                Uhrzeit
+              </label>
+              <select
+                value={neuStunde}
+                onChange={(e) => setNeuStunde(e.target.value)}
+                className="h-11 w-full rounded-md border border-greige-200 bg-offwhite px-2 text-[14.5px] outline-none focus:border-taupe-400"
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={String(h)}>
+                    {String(h).padStart(2, "0") + ":00 Uhr"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+        </div>
+
+        <button
+          type="button"
+          onClick={regelHinzufuegen}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-taupe-500 text-[15px] font-medium text-offwhite transition hover:bg-taupe-600"
+        >
+          <Plus className="h-[18px] w-[18px]" />
+          {"Erinnerung hinzuf\u00FCgen"}
+        </button>
       </div>
 
       <h2 className="mb-3 text-[15px] font-semibold text-ink">
@@ -2965,42 +3143,6 @@ function KategorieVerwaltung({
         </button>
       </div>
 
-      {versteckt.length > 0 ? (
-        <>
-          <h2 className="mb-2 text-[15px] font-semibold text-ink">
-            {"Entfernte Kategorien"}
-          </h2>
-          <p className="mb-3 text-[12.5px] text-ink-mute">
-            {"Diese sind in der App nicht mehr zu sehen. Mit \u201EZur\u00FCckholen\u201C kommen sie wieder."}
-          </p>
-          <div className="mb-6 space-y-2">
-            {[...eingebauteHaupt, ...eingebauteUnter]
-              .filter((k) => versteckt.includes(k.slug))
-              .map((k) => (
-                <div
-                  key={k.slug}
-                  className="flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3 opacity-70"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
-                    <CategoryIcon name={k.icon} className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-                    {namen[k.slug] || k.title}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => umschalten(k.slug, false)}
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-taupe-400 bg-taupe-50 px-3 text-[12.5px] font-medium text-taupe-700 transition hover:bg-taupe-100"
-                  >
-                    <Eye className="h-4 w-4" />
-                    {"Zur\u00FCckholen"}
-                  </button>
-                </div>
-              ))}
-          </div>
-        </>
-      ) : null}
-
       <h2 className="mb-2 text-[15px] font-semibold text-ink">
         {"Schnellzugriff auf der Startseite"}
       </h2>
@@ -3267,7 +3409,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: AUFGERAEUMT
+        Stand: ERINNERUNGSZEITEN
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
