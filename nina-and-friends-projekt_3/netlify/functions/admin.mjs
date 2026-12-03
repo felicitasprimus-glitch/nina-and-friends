@@ -81,6 +81,7 @@ async function pushAnAlle(titel, text, ziel) {
     const gesamt = blobs.length;
     let sent = 0;
     let removed = 0;
+    const probleme = [];
 
     await Promise.all(
       blobs.map(async ({ key }) => {
@@ -90,7 +91,7 @@ async function pushAnAlle(titel, text, ziel) {
           await webpush.sendNotification(sub, payload);
           sent += 1;
         } catch (err) {
-          // Abgelaufene Abos aufraeumen
+          // Abgelaufene oder ungueltige Abos aufraeumen
           if (
             err.statusCode === 403 ||
             err.statusCode === 404 ||
@@ -98,11 +99,18 @@ async function pushAnAlle(titel, text, ziel) {
           ) {
             await store.delete(key);
             removed += 1;
+          } else {
+            // Alles andere festhalten, damit man die Ursache sieht
+            probleme.push(
+              String(err.statusCode || "?") +
+                " " +
+                String(err.body || err.message || err).slice(0, 160)
+            );
           }
         }
       })
     );
-    return { sent, removed, gesamt };
+    return { sent, removed, gesamt, probleme: probleme.slice(0, 2) };
   } catch (err) {
     return { sent: 0, fehler: String(err.message || err) };
   }
