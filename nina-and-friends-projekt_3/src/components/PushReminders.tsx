@@ -50,7 +50,7 @@ export default function PushReminders() {
           </p>
           <p className="mt-0.5 text-[13px] leading-relaxed text-ink-mute">
             {aktiv
-              ? "Aktiv \u2013 du bekommst automatisch einen Hinweis: einen Tag vorher und eine Stunde vor Beginn."
+              ? "Aktiv \u2013 du bekommst vor jedem Termin automatisch einen Hinweis."
               : "Aktiviere Push-Nachrichten und verpasse kein Monatsmeeting mehr."}
           </p>
 
