@@ -78,6 +78,7 @@ async function pushAnAlle(titel, text, ziel) {
 
     const store = getStore({ name: "nina-pushabos", consistency: "strong" });
     const { blobs } = await store.list();
+    const gesamt = blobs.length;
     let sent = 0;
     let removed = 0;
 
@@ -101,7 +102,7 @@ async function pushAnAlle(titel, text, ziel) {
         }
       })
     );
-    return { sent, removed };
+    return { sent, removed, gesamt };
   } catch (err) {
     return { sent: 0, fehler: String(err.message || err) };
   }
