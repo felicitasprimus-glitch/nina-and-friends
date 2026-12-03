@@ -92,19 +92,20 @@ async function pushAnAlle(titel, text, ziel) {
           sent += 1;
         } catch (err) {
           // Abgelaufene oder ungueltige Abos aufraeumen
+          const text = String(err.body || err.message || "");
+          const falscherSchluessel = text.includes("VapidPkHashMismatch");
           if (
             err.statusCode === 403 ||
             err.statusCode === 404 ||
-            err.statusCode === 410
+            err.statusCode === 410 ||
+            falscherSchluessel
           ) {
             await store.delete(key);
             removed += 1;
           } else {
             // Alles andere festhalten, damit man die Ursache sieht
             probleme.push(
-              String(err.statusCode || "?") +
-                " " +
-                String(err.body || err.message || err).slice(0, 160)
+              String(err.statusCode || "?") + " " + text.slice(0, 160)
             );
           }
         }
