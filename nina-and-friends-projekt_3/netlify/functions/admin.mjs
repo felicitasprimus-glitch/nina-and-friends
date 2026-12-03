@@ -42,6 +42,10 @@ function schnellStore() {
 function termineStore() {
   return getStore({ name: "nina-termine", consistency: "strong" });
 }
+// Wann die Push-Erinnerungen vor einem Termin verschickt werden
+function erinnerungStore() {
+  return getStore({ name: "nina-erinnerungen", consistency: "strong" });
+}
 
 function slugify(text) {
   return String(text)
@@ -777,6 +781,38 @@ export default async function handler(request) {
       };
       await termineStore().setJSON(id, rec);
       return json({ termin: rec });
+    }
+
+    // --- Erinnerungs-Zeitpunkte: auflisten ---
+    if (aktion === "erinnerungen" && request.method === "GET") {
+      const liste = await erinnerungStore().get("regeln", { type: "json" });
+      return json({ erinnerungen: Array.isArray(liste) ? liste : null });
+    }
+
+    // --- Erinnerungs-Zeitpunkte speichern (ganze Liste auf einmal) ---
+    if (aktion === "erinnerungen" && request.method === "POST") {
+      const body = await request.json();
+      const roh = Array.isArray(body.erinnerungen) ? body.erinnerungen : [];
+      if (roh.length > 6)
+        return json({ error: "Hoechstens 6 Erinnerungen je Termin." }, 400);
+
+      const regeln = [];
+      for (const r of roh) {
+        const art = r.art === "stunden" ? "stunden" : "tage";
+        const wert = Math.round(Number(r.wert));
+        if (!Number.isFinite(wert) || wert < 0) continue;
+        if (art === "tage") {
+          if (wert < 1 || wert > 60) continue;
+          const stunde = Math.round(Number(r.stunde));
+          if (!Number.isFinite(stunde) || stunde < 0 || stunde > 23) continue;
+          regeln.push({ art, wert, stunde });
+        } else {
+          if (wert < 1 || wert > 48) continue;
+          regeln.push({ art, wert });
+        }
+      }
+      await erinnerungStore().setJSON("regeln", regeln);
+      return json({ ok: true, erinnerungen: regeln });
     }
 
     // --- Termin loeschen ---
