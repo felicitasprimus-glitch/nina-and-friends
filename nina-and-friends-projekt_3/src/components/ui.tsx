@@ -340,7 +340,7 @@ const navItems = [
   { to: "/", label: T.start, icon: Home, end: true },
   { to: "/suche", label: T.searchTitle, icon: Search },
   { to: "/favoriten", label: T.favorites, icon: Heart },
-  { to: "/bereich/team-termine", label: T.termine, icon: CalendarDays },
+  { to: "/benachrichtigungen", label: T.termine, icon: CalendarDays },
   { to: "/profil", label: T.profil, icon: User },
 ];
 
