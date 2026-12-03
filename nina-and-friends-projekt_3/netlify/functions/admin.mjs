@@ -546,6 +546,20 @@ export default async function handler(request) {
     // --- Reihenfolge der Kacheln innerhalb einer Kategorie speichern ---
     if (aktion === "dateien" && request.method === "PATCH") {
       const body = await request.json();
+
+      // Titel eines einzelnen Eintrags aendern
+      if (body.id && body.titel !== undefined) {
+        const ds = dateienStore();
+        const rec = await ds.get(String(body.id), { type: "json" });
+        if (!rec) return json({ error: "Eintrag nicht gefunden" }, 404);
+        const titel = String(body.titel || "").trim();
+        if (titel.length > 120)
+          return json({ error: "Der Titel ist zu lang (max. 120 Zeichen)." }, 400);
+        const neu = { ...rec, titel, ohneTitel: titel === "" };
+        await ds.setJSON(String(body.id), neu);
+        return json({ datei: dateiAusgabe(neu) });
+      }
+
       const ids = Array.isArray(body.ids) ? body.ids : [];
       if (ids.length === 0) return json({ error: "Keine Eintraege." }, 400);
       const ds = dateienStore();
@@ -627,15 +641,31 @@ export default async function handler(request) {
       const slug = url.searchParams.get("slug");
       if (!slug) return json({ error: "slug fehlt" }, 400);
       const ks = kategorienStore();
-      // auch direkte Unterkategorien mitloeschen
       const { blobs } = await ks.list();
-      for (const b of blobs) {
-        const k = await ks.get(b.key, { type: "json" });
-        if (k && (k.slug === slug || k.parent === slug)) {
-          await ks.delete(b.key);
+      const alle = (
+        await Promise.all(blobs.map((b) => ks.get(b.key, { type: "json" })))
+      ).filter(Boolean);
+
+      // Alles einsammeln, was unterhalb haengt - ueber alle Ebenen
+      const weg = new Set([slug]);
+      let nochmal = true;
+      while (nochmal) {
+        nochmal = false;
+        for (const k of alle) {
+          if (!weg.has(k.slug) && k.parent && weg.has(k.parent)) {
+            weg.add(k.slug);
+            nochmal = true;
+          }
         }
       }
-      return json({ ok: true });
+      for (const s of weg) {
+        try {
+          await ks.delete(s);
+        } catch {
+          // war schon weg
+        }
+      }
+      return json({ ok: true, geloescht: [...weg] });
     }
 
     // --- Eigene Kategorienamen: auflisten ---

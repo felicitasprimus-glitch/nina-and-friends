@@ -215,11 +215,8 @@ export function useHomeTrainings() {
       .filter((c) => new Date(c.date as string) >= heute)
       .sort((a, b) => (a.date as string).localeCompare(b.date as string));
 
-    if (kommend.length > 0) return kommend.slice(0, 3);
-
-    // Nichts Kommendes vorhanden -> die zuletzt angelegten zeigen
-    return contents
-      .filter((c) => c.type === "schulung" || c.type === "termin")
-      .slice(0, 3);
+    // Nur was noch bevorsteht. Vergangene Termine bleiben draussen,
+    // sonst stehen alte Meetings weiter auf der Startseite.
+    return kommend.slice(0, 3);
   }, [contents]);
 }

@@ -131,20 +131,29 @@ export function useKategorien() {
     });
 
   // Jede Unterkategorie direkt hinter ihre Hauptkategorie stellen,
-  // damit Auswahllisten die Zugehoerigkeit zeigen.
+  // beliebig tief verschachtelt (Kategorie > Unterordner > Unterordner ...)
   const alle: Category[] = [];
+  const tiefe: Record<string, number> = {};
   const schonDrin = new Set<string>();
-  nachPosition(roh.filter((k) => !k.parent)).forEach((h) => {
-    alle.push(h);
-    schonDrin.add(h.slug);
-    nachPosition(roh.filter((k) => k.parent === h.slug)).forEach((u) => {
-      alle.push(u);
-      schonDrin.add(u.slug);
+
+  const einhaengen = (eltern: string, stufe: number) => {
+    if (stufe > 8) return; // Sicherheitsnetz gegen Ringe
+    nachPosition(roh.filter((k) => (k.parent || "") === eltern)).forEach((k) => {
+      if (schonDrin.has(k.slug)) return;
+      alle.push(k);
+      tiefe[k.slug] = stufe;
+      schonDrin.add(k.slug);
+      einhaengen(k.slug, stufe + 1);
     });
-  });
-  // Reste, deren Hauptkategorie fehlt oder ausgeblendet ist
+  };
+  einhaengen("", 0);
+
+  // Reste, deren uebergeordnete Kategorie fehlt oder ausgeblendet ist
   roh.forEach((k) => {
-    if (!schonDrin.has(k.slug)) alle.push(k);
+    if (!schonDrin.has(k.slug)) {
+      alle.push(k);
+      tiefe[k.slug] = 0;
+    }
   });
 
   const haupt: Category[] = nachPosition(
@@ -165,6 +174,7 @@ export function useKategorien() {
     reihe,
     schnellzugriffe,
     termine,
+    tiefe,
     finde,
     unter,
   };

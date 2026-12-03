@@ -678,7 +678,7 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
   const [kopiert, setKopiert] = useState(false);
   const [vorlageFilter, setVorlageFilter] = useState("alle");
   const [vorschauOffen, setVorschauOffen] = useState(true);
-  const { alle: kategorien, finde: kategorieFinden } = useKategorien();
+  const { alle: kategorien, finde: kategorieFinden, tiefe } = useKategorien();
 
   const seitenLaden = useCallback(async () => {
     setLaedt(true);
@@ -1259,7 +1259,8 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
           <option value="">Keine Kategorie</option>
           {kategorien.map((k) => (
             <option key={k.slug} value={k.slug}>
-              {k.parent ? "\u00A0\u00A0\u00A0\u21B3 " : ""}
+              {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
+                (tiefe[k.slug] ? "\u21B3 " : "")}
               {k.title}
             </option>
           ))}
@@ -1561,7 +1562,7 @@ function DateiVerwaltung({
   startFilter?: string;
 }) {
   const api = useApi(token, abmelden);
-  const { alle: kategorien, finde: kategorieFinden } = useKategorien();
+  const { alle: kategorien, finde: kategorieFinden, tiefe } = useKategorien();
   const [dateien, setDateien] = useState<DateiInfo[]>([]);
   const [laedt, setLaedt] = useState(true);
   const [art, setArt] = useState<"datei" | "youtube" | "link">("datei");
@@ -1808,6 +1809,30 @@ function DateiVerwaltung({
     }
   };
 
+  // Titel eines Eintrags nachtraeglich setzen oder aendern.
+  // Leer lassen heisst: die Kachel zeigt nur das Bild.
+  const titelAendern = async (id: string, bisher: string) => {
+    const neu = window.prompt(
+      "Titel der Kachel (leer lassen = nur das Bild zeigen):",
+      bisher
+    );
+    if (neu === null) return;
+    const wert = neu.trim();
+    if (wert === bisher) return;
+    setFehler("");
+    try {
+      await api("dateien", {
+        method: "PATCH",
+        body: JSON.stringify({ id, titel: wert }),
+      });
+      setDateien((liste) =>
+        liste.map((d) => (d.id === id ? { ...d, titel: wert } : d))
+      );
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : "Umbenennen fehlgeschlagen.");
+    }
+  };
+
   const bereicheMitDateien = Array.from(
     new Set([...dateien.map((d) => d.bereich), ...(filter ? [filter] : [])])
   );
@@ -1867,7 +1892,8 @@ function DateiVerwaltung({
           <option value="">Keine Kategorie</option>
           {kategorien.map((k) => (
             <option key={k.slug} value={k.slug}>
-              {k.parent ? "\u00A0\u00A0\u00A0\u21B3 " : ""}
+              {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
+                (tiefe[k.slug] ? "\u21B3 " : "")}
               {k.title}
             </option>
           ))}
@@ -2100,8 +2126,13 @@ function DateiVerwaltung({
                   ) : null}
                 </a>
                 <div className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold text-ink">
-                    {d.titel}
+                  <span
+                    className={
+                      "block truncate text-[14px] font-semibold " +
+                      (d.titel ? "text-ink" : "italic text-ink-mute")
+                    }
+                  >
+                    {d.titel || "Ohne Titel"}
                   </span>
                   <span className="block truncate text-[12px] text-ink-mute">
                     {kategorieFinden(d.bereich)?.title || "Ohne Kategorie"}
@@ -2113,6 +2144,15 @@ function DateiVerwaltung({
                       : groesseText(d.groesse)}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => titelAendern(d.id, d.titel || "")}
+                  aria-label="Titel aendern"
+                  title="Titel \u00E4ndern"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => loeschen(d.id)}
@@ -2355,6 +2395,32 @@ function TerminVerwaltung({
   const istVorbei = (t: TerminInfo) =>
     new Date(t.datum + "T12:00:00") < heute;
 
+  // Alle vergangenen Termine auf einmal wegraeumen
+  const vergangeneLoeschen = async () => {
+    const alt = termine.filter(istVorbei);
+    if (alt.length === 0) return;
+    if (
+      !window.confirm(
+        alt.length === 1
+          ? "Den vergangenen Termin loeschen?"
+          : alt.length + " vergangene Termine loeschen?"
+      )
+    )
+      return;
+    setLaeuft(true);
+    setFehler("");
+    try {
+      for (const t of alt) {
+        await api("termine?id=" + encodeURIComponent(t.id), { method: "DELETE" });
+      }
+      await laden();
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : "Loeschen fehlgeschlagen.");
+    } finally {
+      setLaeuft(false);
+    }
+  };
+
   const anzeigeDatum = (t: TerminInfo) => {
     const d = new Date(t.datum + "T12:00:00");
     if (Number.isNaN(d.getTime())) return t.datum;
@@ -2580,9 +2646,22 @@ function TerminVerwaltung({
         </button>
       </div>
 
-      <h2 className="mb-3 text-[15px] font-semibold text-ink">
-        {"Angelegte Termine"}
-      </h2>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold text-ink">
+          {"Angelegte Termine"}
+        </h2>
+        {termine.some(istVorbei) ? (
+          <button
+            type="button"
+            onClick={vergangeneLoeschen}
+            disabled={laeuft}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-greige-200 bg-white px-3 text-[12.5px] font-medium text-ink-soft transition hover:bg-greige-100 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" />
+            {"Vergangene l\u00F6schen"}
+          </button>
+        ) : null}
+      </div>
 
       {laedt ? (
         <div className="flex justify-center py-8">
@@ -2649,7 +2728,7 @@ function KategorieVerwaltung({
   oeffneDateien: (slug: string) => void;
 }) {
   const api = useApi(token, abmelden);
-  const { haupt, alle: alleKats, unter } = useKategorien();
+  const { alle: alleKats, tiefe } = useKategorien();
   const { dateien: alleDateien } = useDateien();
   const [eigene, setEigene] = useState<EigeneKat[]>([]);
   const [versteckt, setVersteckt] = useState<string[]>([]);
@@ -2822,7 +2901,7 @@ function KategorieVerwaltung({
   const loeschen = async (slug: string) => {
     if (
       !window.confirm(
-        "Diese Kategorie wirklich loeschen? Eigene Unterkategorien werden mit entfernt."
+        "Diese Kategorie wirklich loeschen? Alle Unterordner darunter werden mit entfernt. Die Dateien bleiben erhalten und stehen danach unter \u201EOhne Kategorie\u201C."
       )
     )
       return;
@@ -2859,7 +2938,7 @@ function KategorieVerwaltung({
   };
 
   const parentTitel = (slug?: string) =>
-    slug ? haupt.find((h) => h.slug === slug)?.title || slug : "";
+    slug ? alleKats.find((h) => h.slug === slug)?.title || slug : "";
 
   // Anzahl der Dateien je Kategorie. Die fest im Code hinterlegten
   // Eintraege bleiben aussen vor, sie lassen sich hier nicht loeschen.
@@ -2871,14 +2950,27 @@ function KategorieVerwaltung({
   });
   const anzahl = (slug: string) => anzahlJeBereich.get(slug) || 0;
 
-  // Hauptkategorien mit ihren Unterkategorien, aber nur was Dateien enthaelt
-  const baum = haupt
-    .map((h) => ({
-      kat: h,
-      kinder: unter(h.slug).filter((k) => anzahl(k.slug) > 0),
-      eigene: anzahl(h.slug),
-    }))
-    .filter((z) => z.eigene > 0 || z.kinder.length > 0);
+  // Welche Kategorien gezeigt werden: alle mit Dateien, plus die
+  // Kategorien darueber, damit der Weg dorthin sichtbar bleibt.
+  const zeigen = new Set<string>();
+  alleKats.forEach((k) => {
+    if (anzahl(k.slug) === 0) return;
+    let lauf: string | undefined = k.slug;
+    let schutz = 0;
+    while (lauf && schutz < 10) {
+      zeigen.add(lauf);
+      lauf = alleKats.find((x) => x.slug === lauf)?.parent || undefined;
+      schutz += 1;
+    }
+  });
+  // alleKats steht schon in Baum-Reihenfolge
+  const baum = alleKats.filter((k) => zeigen.has(k.slug));
+
+  // Eigene Kategorien in derselben Baum-Reihenfolge zeigen
+  const platz = new Map(alleKats.map((k, i) => [k.slug, i]));
+  const eigeneInBaumfolge = [...eigene].sort(
+    (a, b) => (platz.get(a.slug) ?? 999) - (platz.get(b.slug) ?? 999)
+  );
 
   // Dateien in Kategorien, die es nicht mehr gibt
   const verwaist = Array.from(anzahlJeBereich.keys()).filter(
@@ -3030,16 +3122,14 @@ function KategorieVerwaltung({
     title: string,
     icon: string,
     n: number,
-    eingerueckt: boolean
+    stufe: number
   ) => (
     <button
       key={slug}
       type="button"
       onClick={() => oeffneDateien(slug)}
-      className={
-        "flex w-full items-center gap-3 rounded-xl border border-greige-200 bg-white p-3 text-left transition hover:border-taupe-300 hover:bg-greige-100 " +
-        (eingerueckt ? "ml-6 w-[calc(100%-1.5rem)]" : "")
-      }
+      style={stufe ? { marginLeft: stufe * 18, width: "calc(100% - " + stufe * 18 + "px)" } : undefined}
+      className="flex w-full items-center gap-3 rounded-xl border border-greige-200 bg-white p-3 text-left transition hover:border-taupe-300 hover:bg-greige-100"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
         <CategoryIcon name={icon || "Folder"} className="h-5 w-5" />
@@ -3115,9 +3205,12 @@ function KategorieVerwaltung({
           className="mb-4 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400"
         >
           <option value="">Eigene Hauptkategorie</option>
-          {haupt.map((h) => (
-            <option key={h.slug} value={h.slug}>
-              {"Unterkategorie von: " + h.title}
+          {alleKats.map((k) => (
+            <option key={k.slug} value={k.slug}>
+              {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
+                (tiefe[k.slug] ? "\u21B3 " : "") +
+                "Unterordner von: " +
+                k.title}
             </option>
           ))}
         </select>
@@ -3219,7 +3312,8 @@ function KategorieVerwaltung({
           <option value="/termine">{"Termine (eigene Seite)"}</option>
           {alleKats.map((k) => (
             <option key={k.slug} value={k.slug}>
-              {k.parent ? "\u00A0\u00A0\u00A0\u21B3 " : ""}
+              {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
+                (tiefe[k.slug] ? "\u21B3 " : "")}
               {k.title}
             </option>
           ))}
@@ -3257,18 +3351,11 @@ function KategorieVerwaltung({
         </div>
       ) : (
         <div className="mb-6 space-y-2">
-          {baum.map((z) => (
-            <div key={z.kat.slug} className="space-y-2">
-              {z.eigene > 0 || z.kinder.length > 0
-                ? zeile(z.kat.slug, z.kat.title, z.kat.icon, z.eigene, false)
-                : null}
-              {z.kinder.map((k) =>
-                zeile(k.slug, k.title, k.icon, anzahl(k.slug), true)
-              )}
-            </div>
-          ))}
+          {baum.map((k) =>
+            zeile(k.slug, k.title, k.icon, anzahl(k.slug), tiefe[k.slug] || 0)
+          )}
           {verwaist.map((slug) =>
-            zeile(slug, "Ohne Kategorie", "Archive", anzahl(slug), false)
+            zeile(slug, "Ohne Kategorie", "Archive", anzahl(slug), 0)
           )}
         </div>
       )}
@@ -3307,9 +3394,14 @@ function KategorieVerwaltung({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {sortiertNachReihe(eigene).map((k) => (
+          {eigeneInBaumfolge.map((k) => (
             <div
               key={k.slug}
+              style={
+                tiefe[k.slug]
+                  ? { marginLeft: (tiefe[k.slug] || 0) * 18 }
+                  : undefined
+              }
               className="flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
@@ -3321,7 +3413,7 @@ function KategorieVerwaltung({
                 </span>
                 {k.parent ? (
                   <span className="block truncate text-[12px] text-ink-mute">
-                    {parentTitel(k.parent)}
+                    {"in " + parentTitel(k.parent)}
                   </span>
                 ) : (
                   <span className="block text-[12px] text-ink-mute">Hauptkategorie</span>
@@ -3409,7 +3501,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: ERINNERUNGSZEITEN
+        Stand: UNTERORDNER-TIEF
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button

@@ -70,7 +70,8 @@ export default function HomePage() {
       {/* Suche */}
       <SearchField value={query} onChange={setQuery} onSubmit={goSearch} />
 
-      {/* Kommende Teamschulungen */}
+      {/* Kommende Teamschulungen - nur wenn etwas ansteht */}
+      {kommendeTermine.length > 0 || homeTrainings.length > 0 ? (
       <section>
         <SectionHeader title={T.upcomingTrainings} linkTo="/bereich/schulungen" />
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
@@ -94,6 +95,7 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+      ) : null}
 
       {/* Schnellzugriff */}
       <section>
