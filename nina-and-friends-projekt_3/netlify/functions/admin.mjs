@@ -86,7 +86,11 @@ async function pushAnAlle(titel, text, ziel) {
           sent += 1;
         } catch (err) {
           // Abgelaufene Abos aufraeumen
-          if (err.statusCode === 404 || err.statusCode === 410) {
+          if (
+            err.statusCode === 403 ||
+            err.statusCode === 404 ||
+            err.statusCode === 410
+          ) {
             await store.delete(key);
             removed += 1;
           }

@@ -2,7 +2,7 @@
 // Der oeffentliche VAPID-Schluessel darf im Browser stehen.
 
 const VAPID_PUBLIC_KEY =
-  "BHF7sHfbKvAHSmd1kJ1wzZeeBkujcIsDnRIe_tTsOpuoc3MTP6iRpl6RL8Gwy7jMLaiwWrOg7P-65v4IOHAk0O0";
+  "BDmX12nhaKtP3G3fhlOL-qA5kzUWdvrENRPjqoiQVZsK_oY3kI4tqO2B6AM9uBKym3QucI89LDnyffU8uRd7ul0";
 
 export type PushStatus = "unsupported" | "default" | "granted" | "denied";
 
