@@ -6,6 +6,7 @@
 //   ADMIN_GEHEIMNIS  - lange Zeichenfolge zum Signieren der Sitzung
 
 import { getStore } from "@netlify/blobs";
+import webpush from "web-push";
 
 const SITZUNG_STUNDEN = 12;
 const enc = new TextEncoder();
@@ -45,6 +46,57 @@ function termineStore() {
 // Wann die Push-Erinnerungen vor einem Termin verschickt werden
 function erinnerungStore() {
   return getStore({ name: "nina-erinnerungen", consistency: "strong" });
+}
+
+// Push an alle, die Benachrichtigungen eingeschaltet haben.
+// Schlaegt der Versand fehl, laeuft der Rest trotzdem weiter.
+async function pushAnAlle(titel, text, ziel) {
+  try {
+    if (
+      !process.env.VAPID_PUBLIC_KEY ||
+      !process.env.VAPID_PRIVATE_KEY ||
+      !process.env.VAPID_SUBJECT
+    ) {
+      return { sent: 0, fehler: "Push ist nicht eingerichtet." };
+    }
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT,
+      process.env.VAPID_PUBLIC_KEY,
+      process.env.VAPID_PRIVATE_KEY
+    );
+    const payload = JSON.stringify({
+      title: titel,
+      body: text,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      url: ziel || "/benachrichtigungen",
+    });
+
+    const store = getStore({ name: "nina-pushabos", consistency: "strong" });
+    const { blobs } = await store.list();
+    let sent = 0;
+    let removed = 0;
+
+    await Promise.all(
+      blobs.map(async ({ key }) => {
+        const sub = await store.get(key, { type: "json" });
+        if (!sub) return;
+        try {
+          await webpush.sendNotification(sub, payload);
+          sent += 1;
+        } catch (err) {
+          // Abgelaufene Abos aufraeumen
+          if (err.statusCode === 404 || err.statusCode === 410) {
+            await store.delete(key);
+            removed += 1;
+          }
+        }
+      })
+    );
+    return { sent, removed };
+  } catch (err) {
+    return { sent: 0, fehler: String(err.message || err) };
+  }
 }
 
 function slugify(text) {
@@ -810,7 +862,21 @@ export default async function handler(request) {
         erstellt: Date.now(),
       };
       await termineStore().setJSON(id, rec);
-      return json({ termin: rec });
+
+      // Auf Wunsch das Team sofort informieren
+      let push = null;
+      if (body.benachrichtigen === true) {
+        const teile = String(rec.datum).split("-");
+        const tagMonat =
+          teile.length === 3 ? teile[2] + "." + teile[1] + "." : rec.datum;
+        const neuerTermin = !body.id;
+        push = await pushAnAlle(
+          neuerTermin ? "Neuer Termin" : "Termin ge\u00E4ndert",
+          rec.titel + " am " + tagMonat + " um " + rec.uhrzeit + " Uhr",
+          "/benachrichtigungen"
+        );
+      }
+      return json({ termin: rec, push });
     }
 
     // --- Erinnerungs-Zeitpunkte: auflisten ---

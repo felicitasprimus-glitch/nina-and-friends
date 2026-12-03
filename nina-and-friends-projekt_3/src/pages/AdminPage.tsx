@@ -2245,6 +2245,8 @@ function TerminVerwaltung({
   const [uhrzeit, setUhrzeit] = useState("20:00");
   const [link, setLink] = useState("");
   const [erinnern, setErinnern] = useState(true);
+  const [benachrichtigen, setBenachrichtigen] = useState(true);
+  const [meldung, setMeldung] = useState("");
 
   // Wann die Erinnerungen verschickt werden
   const [regeln, setRegeln] = useState<Erinnerung[]>(ERINNERUNG_STANDARD);
@@ -2332,6 +2334,7 @@ function TerminVerwaltung({
     setUhrzeit("20:00");
     setLink("");
     setErinnern(true);
+    setBenachrichtigen(true);
   };
 
   const bearbeiten = (t: TerminInfo) => {
@@ -2342,6 +2345,8 @@ function TerminVerwaltung({
     setUhrzeit(t.uhrzeit || "20:00");
     setLink(t.link || "");
     setErinnern(t.erinnern !== false);
+    setBenachrichtigen(false);
+    setMeldung("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -2356,8 +2361,9 @@ function TerminVerwaltung({
     }
     setLaeuft(true);
     setFehler("");
+    setMeldung("");
     try {
-      await api("termine", {
+      const antwort = await api("termine", {
         method: "POST",
         body: JSON.stringify({
           id: bearbeitet || undefined,
@@ -2367,8 +2373,22 @@ function TerminVerwaltung({
           uhrzeit,
           link: link.trim(),
           erinnern,
+          benachrichtigen,
         }),
       });
+      if (antwort && antwort.push) {
+        const n = antwort.push.sent || 0;
+        setMeldung(
+          antwort.push.fehler
+            ? "Gespeichert. Benachrichtigung ging nicht raus: " +
+                antwort.push.fehler
+            : n === 0
+            ? "Gespeichert. Niemand hat Benachrichtigungen eingeschaltet."
+            : n === 1
+            ? "Gespeichert und an 1 Ger\u00E4t verschickt."
+            : "Gespeichert und an " + n + " Ger\u00E4te verschickt."
+        );
+      }
       formularLeeren();
       await laden();
     } catch (e) {
@@ -2519,9 +2539,28 @@ function TerminVerwaltung({
           {"Push-Erinnerung schicken (Zeitpunkte weiter unten einstellbar)"}
         </label>
 
+        <label className="mb-4 flex cursor-pointer items-start gap-2 text-[13px] text-ink-soft">
+          <input
+            type="checkbox"
+            checked={benachrichtigen}
+            onChange={(e) => setBenachrichtigen(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-taupe-500"
+          />
+          <span>
+            {bearbeitet
+              ? "Team \u00FCber die \u00C4nderung informieren (sofort)"
+              : "Team sofort \u00FCber den neuen Termin informieren"}
+          </span>
+        </label>
+
         {fehler ? (
           <p className="mb-3 rounded-md bg-rose-50 px-3 py-2 text-[13px] text-rose-700">
             {fehler}
+          </p>
+        ) : null}
+        {meldung ? (
+          <p className="mb-3 rounded-md bg-greige-100 px-3 py-2 text-[13px] text-ink-soft">
+            {meldung}
           </p>
         ) : null}
 
@@ -3309,7 +3348,7 @@ function KategorieVerwaltung({
         >
           <option value="">{"Bitte ausw\u00E4hlen"}</option>
           <option value="/favoriten">{"Favoriten (eigene Seite)"}</option>
-          <option value="/termine">{"Termine (eigene Seite)"}</option>
+          <option value="/benachrichtigungen">{"Termine (eigene Seite)"}</option>
           {alleKats.map((k) => (
             <option key={k.slug} value={k.slug}>
               {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
@@ -3501,7 +3540,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: UNTERORDNER-TIEF
+        Stand: TERMIN-PUSH
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
