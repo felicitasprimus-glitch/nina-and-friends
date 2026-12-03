@@ -3,9 +3,11 @@
 // Geplante Funktion: schickt automatisch Push-Erinnerungen zu den
 // Monatsmeetings. Laeuft stuendlich und prueft, ob ein Termin ansteht.
 //
-// Zeitplan pro Meeting (Start 20:00 Uhr Berlin):
+// Wann erinnert wird, stellt der Admin-Bereich unter "Termine" ein.
+// Solange dort nichts gesetzt ist, gilt die alte Vorgabe:
 //   - 1 Tag vorher um 18:00 Uhr  -> "Morgen ist Meeting"
-//   - am Tag selbst um 19:00 Uhr -> "In 1 Stunde geht es los"
+//   - 1 Stunde vor Beginn        -> "Gleich geht es los"
+// Die Funktion laeuft stuendlich, Erinnerungen gehen zur vollen Stunde raus.
 //
 // Speicher: Netlify Blobs. Benoetigte Environment-Variablen:
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (z.B. mailto:...)
@@ -39,6 +41,24 @@ async function termineLaden() {
   }));
 }
 
+// Standard, solange im Admin nichts eingestellt ist
+const REGELN_STANDARD = [
+  { art: "tage", wert: 1, stunde: 18 },
+  { art: "stunden", wert: 1 },
+];
+
+// Die im Admin eingestellten Erinnerungs-Zeitpunkte lesen
+async function regelnLaden() {
+  try {
+    const es = getStore({ name: "nina-erinnerungen", consistency: "strong" });
+    const liste = await es.get("regeln", { type: "json" });
+    if (Array.isArray(liste)) return liste;
+  } catch {
+    // nicht erreichbar - dann die Vorgabe nehmen
+  }
+  return REGELN_STANDARD;
+}
+
 function berlinNow() {
   const fmt = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
@@ -54,31 +74,77 @@ function berlinNow() {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, hour };
 }
 
-function dayBefore(dateStr) {
+// n Tage vor einem Datum ("2026-11-26" minus 2 Tage)
+function tageVorher(dateStr, n) {
   const d = new Date(`${dateStr}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
+  d.setUTCDate(d.getUTCDate() - n);
   return d.toISOString().slice(0, 10);
 }
 
-function dueReminder(now, termine) {
-  for (const t of termine) {
-    const start = String(t.uhrzeit || "20:00");
-    const startStunde = parseInt(start.slice(0, 2), 10);
-    const was = t.titel || "Team-Meeting";
+// Tag und Stunde, an dem eine Regel faellig wird
+function faelligAm(termin, regel) {
+  const start = String(termin.uhrzeit || "20:00");
+  const startStunde = parseInt(start.slice(0, 2), 10) || 0;
 
-    // Eine Stunde vor Beginn
-    if (now.date === t.datum && now.hour === startStunde - 1) {
+  if (regel.art === "stunden") {
+    // Rueckwaerts rechnen, ggf. ueber Mitternacht hinaus
+    let stunde = startStunde - (Number(regel.wert) || 0);
+    let tage = 0;
+    while (stunde < 0) {
+      stunde += 24;
+      tage += 1;
+    }
+    return { date: tageVorher(termin.datum, tage), hour: stunde };
+  }
+
+  return {
+    date: tageVorher(termin.datum, Number(regel.wert) || 1),
+    hour: Number(regel.stunde) || 0,
+  };
+}
+
+// Text der Benachrichtigung zu einer Regel
+function textFuer(termin, regel) {
+  const start = String(termin.uhrzeit || "20:00");
+  const was = termin.titel || "Team-Meeting";
+  const n = Number(regel.wert) || 1;
+
+  if (regel.art === "stunden") {
+    if (n === 1) {
       return {
         title: "Gleich geht\u2019s los",
         body: "In einer Stunde startet " + was + " um " + start + " Uhr.",
       };
     }
-    // Am Vortag um 18 Uhr
-    if (now.date === dayBefore(t.datum) && now.hour === 18) {
-      return {
-        title: was + " morgen",
-        body: "Morgen um " + start + " Uhr treffen wir uns \u2013 sei dabei!",
-      };
+    return {
+      title: was,
+      body: "In " + n + " Stunden geht es los \u2013 um " + start + " Uhr.",
+    };
+  }
+
+  if (n === 1) {
+    return {
+      title: was + " morgen",
+      body: "Morgen um " + start + " Uhr treffen wir uns \u2013 sei dabei!",
+    };
+  }
+
+  // Datum als "26.11." fuer die laengere Vorlaufzeit
+  const teile = String(termin.datum).split("-");
+  const tagMonat = teile.length === 3 ? teile[2] + "." + teile[1] + "." : termin.datum;
+  return {
+    title: was + " in " + n + " Tagen",
+    body: "Am " + tagMonat + " um " + start + " Uhr \u2013 trag es dir ein!",
+  };
+}
+
+function dueReminder(now, termine, regeln) {
+  for (const t of termine) {
+    for (const r of regeln) {
+      const ziel = faelligAm(t, r);
+      if (ziel.date === now.date && ziel.hour === now.hour) {
+        return textFuer(t, r);
+      }
     }
   }
   return null;
@@ -87,7 +153,8 @@ function dueReminder(now, termine) {
 export default async function handler() {
   const now = berlinNow();
   const termine = await termineLaden();
-  const reminder = dueReminder(now, termine);
+  const regeln = await regelnLaden();
+  const reminder = dueReminder(now, termine, regeln);
 
   if (!reminder) {
     return new Response(JSON.stringify({ sent: 0, reason: "kein Termin faellig" }), { status: 200 });
