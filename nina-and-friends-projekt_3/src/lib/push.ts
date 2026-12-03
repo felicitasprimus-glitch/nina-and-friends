@@ -2,7 +2,7 @@
 // Der oeffentliche VAPID-Schluessel darf im Browser stehen.
 
 const VAPID_PUBLIC_KEY =
-  "BDmX12nhaKtP3G3fhlOL-qA5kzUWdvrENRPjqoiQVZsK_oY3kI4tqO2B6AM9uBKym3QucI89LDnyffU8uRd7ul0";
+  "BE8ZXB74OIfDIRTcQN_WcADFppJwC6XNi9B-IuzG-Mw7lkmjl_5iPoZYscLJyIoHWK13vaFlwsZ5Guj5XmHao1s";
 
 export type PushStatus = "unsupported" | "default" | "granted" | "denied";
 
@@ -39,6 +39,18 @@ function schluesselUmwandeln(base64: string): Uint8Array {
   return out;
 }
 
+// Gehoert eine bestehende Anmeldung noch zum aktuellen Schluessel?
+function passtZumSchluessel(abo: PushSubscription, schluessel: Uint8Array): boolean {
+  const vorhanden = abo.options && abo.options.applicationServerKey;
+  if (!vorhanden) return false;
+  const a = new Uint8Array(vorhanden as ArrayBuffer);
+  if (a.length !== schluessel.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== schluessel[i]) return false;
+  }
+  return true;
+}
+
 // Erlaubnis holen, Abo anlegen und an den Server schicken.
 // Gibt den neuen Status zurueck.
 export async function erinnerungenAktivieren(): Promise<PushStatus> {
@@ -49,11 +61,25 @@ export async function erinnerungenAktivieren(): Promise<PushStatus> {
 
   const reg = await navigator.serviceWorker.ready;
 
+  const gewuenscht = schluesselUmwandeln(VAPID_PUBLIC_KEY);
+
   let abo = await reg.pushManager.getSubscription();
+
+  // Eine alte Anmeldung kann noch zu einem frueheren Schluessel gehoeren.
+  // Die ist dann wertlos - abmelden und sauber neu anmelden.
+  if (abo && !passtZumSchluessel(abo, gewuenscht)) {
+    try {
+      await abo.unsubscribe();
+    } catch {
+      // nicht schlimm - wir melden uns gleich neu an
+    }
+    abo = null;
+  }
+
   if (!abo) {
     abo = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: schluesselUmwandeln(VAPID_PUBLIC_KEY) as BufferSource,
+      applicationServerKey: gewuenscht as BufferSource,
     });
   }
 
