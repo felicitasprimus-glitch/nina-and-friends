@@ -52,12 +52,16 @@ function erinnerungStore() {
 // Schlaegt der Versand fehl, laeuft der Rest trotzdem weiter.
 async function pushAnAlle(titel, text, ziel) {
   try {
-    if (
-      !process.env.VAPID_PUBLIC_KEY ||
-      !process.env.VAPID_PRIVATE_KEY ||
-      !process.env.VAPID_SUBJECT
-    ) {
-      return { sent: 0, fehler: "Push ist nicht eingerichtet." };
+    const fehlt = [
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
+    ].filter((name) => !process.env[name]);
+    if (fehlt.length > 0) {
+      return {
+        sent: 0,
+        fehler: "Bei Netlify fehlt: " + fehlt.join(", "),
+      };
     }
     webpush.setVapidDetails(
       process.env.VAPID_SUBJECT,
