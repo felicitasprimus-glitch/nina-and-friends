@@ -188,11 +188,13 @@ export default async function handler() {
         await webpush.sendNotification(sub, payload);
         sent += 1;
       } catch (err) {
+        const text = String(err.body || err.message || "");
         if (
-            err.statusCode === 403 ||
-            err.statusCode === 404 ||
-            err.statusCode === 410
-          ) {
+          err.statusCode === 403 ||
+          err.statusCode === 404 ||
+          err.statusCode === 410 ||
+          text.includes("VapidPkHashMismatch")
+        ) {
           await store.delete(key);
           removed += 1;
         }
