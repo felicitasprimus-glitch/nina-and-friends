@@ -16,9 +16,18 @@ export default function PushReminders() {
   const [iosHinweis, setIosHinweis] = useState(false);
 
   useEffect(() => {
-    setStatus(pushStatus());
+    const jetzt = pushStatus();
+    setStatus(jetzt);
     // iPhone ohne Installation: Push geht erst nach Home-Bildschirm.
     if (istIOS() && !istInstalliert()) setIosHinweis(true);
+
+    // Schon erlaubt? Dann die Anmeldung still erneuern. Das repariert
+    // Anmeldungen, die noch zu einem frueheren Schluessel gehoeren.
+    if (jetzt === "granted") {
+      erinnerungenAktivieren().catch(() => {
+        // stillschweigend - beim naechsten Oeffnen nochmal
+      });
+    }
   }, []);
 
   async function aktivieren() {
@@ -82,7 +91,16 @@ export default function PushReminders() {
               <BellRing className="h-4 w-4" />
               {laedt ? "Einen Moment \u2026" : "Erinnerungen aktivieren"}
             </button>
-          ) : null}
+          ) : (
+            <button
+              onClick={aktivieren}
+              disabled={laedt}
+              className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border border-greige-200 px-4 text-[12.5px] font-medium text-ink-soft transition hover:bg-greige-100 disabled:opacity-60"
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              {laedt ? "Einen Moment \u2026" : "Verbindung erneuern"}
+            </button>
+          )}
         </div>
       </div>
     </div>
