@@ -8,10 +8,7 @@ import {
   FileText,
   Heart,
   ImageIcon,
-  LogIn,
   Play,
-  Settings,
-  User,
 } from "lucide-react";
 import {
   BackButton,
@@ -369,7 +366,9 @@ export function DetailPage() {
               {item.body}
             </div>
 
-            <p className="text-[12px] text-ink-mute">{T.demoNote}</p>
+            {(item.body || "").startsWith("Dies ist ein Demo-Inhalt") ? (
+              <p className="text-[12px] text-ink-mute">{T.demoNote}</p>
+            ) : null}
 
             {item.linkUrl ? (
               <a
@@ -512,48 +511,27 @@ export function FavoritesPage() {
 export function ProfilePage() {
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="mb-5 text-[22px] font-semibold text-ink">{T.profil}</h1>
+      <h1 className="mb-1 text-[22px] font-semibold text-ink">{T.profil}</h1>
+      <p className="mb-5 text-[13.5px] text-ink-mute">
+        {"Deine Erinnerungen und was du dir gemerkt hast."}
+      </p>
 
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-greige-100 bg-cream p-8 text-center shadow-soft">
-        <span className="flex h-20 w-20 items-center justify-center rounded-full bg-greige-100 text-taupe-500">
-          <User className="h-9 w-9" />
-        </span>
-        <p className="text-[17px] font-semibold text-ink">Dein Profil</p>
-        <p className="max-w-xs text-[13.5px] leading-relaxed text-ink-mute">
-          {"In der Live-Version meldest du dich hier an und siehst deine pers\u00F6nlichen Inhalte, Favoriten und Einstellungen."}
-        </p>
-      </div>
-
-      <div className="mt-4">
-        <PushReminders />
-      </div>
+      <PushReminders />
 
       <div className="mt-4 space-y-2.5">
         {[
-          { icon: LogIn, label: "Anmeldung (folgt in der Live-Version)" },
           { icon: Heart, label: "Meine Favoriten", to: "/favoriten" },
-          { icon: CalendarDays, label: "Meine Termine", to: "/bereich/team-termine" },
-          { icon: Settings, label: "Einstellungen (folgt)" },
-        ].map(({ icon: Icon, label, to }) =>
-          to ? (
-            <Link
-              key={label}
-              to={to}
-              className="flex items-center gap-3 rounded-xl2 border border-greige-100 bg-cream px-4 py-3.5 text-[14px] font-medium text-ink shadow-soft transition hover:bg-greige-100"
-            >
-              <Icon className="h-5 w-5 text-taupe-600" />
-              {label}
-            </Link>
-          ) : (
-            <div
-              key={label}
-              className="flex items-center gap-3 rounded-xl2 border border-dashed border-greige-200 bg-cream/60 px-4 py-3.5 text-[14px] text-ink-mute"
-            >
-              <Icon className="h-5 w-5 text-greige-400" />
-              {label}
-            </div>
-          )
-        )}
+          { icon: CalendarDays, label: "Meine Termine", to: "/benachrichtigungen" },
+        ].map(({ icon: Icon, label, to }) => (
+          <Link
+            key={label}
+            to={to}
+            className="flex items-center gap-3 rounded-xl2 border border-greige-100 bg-cream px-4 py-3.5 text-[14px] font-medium text-ink shadow-soft transition hover:bg-greige-100"
+          >
+            <Icon className="h-5 w-5 text-taupe-600" />
+            {label}
+          </Link>
+        ))}
       </div>
     </div>
   );
