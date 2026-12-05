@@ -2254,6 +2254,9 @@ function TerminVerwaltung({
   const [neuWert, setNeuWert] = useState("1");
   const [neuStunde, setNeuStunde] = useState("18");
 
+  // Wer die Erinnerungen eingeschaltet hat
+  const [abos, setAbos] = useState<{ name: string; seit: string }[]>([]);
+
   const laden = useCallback(async () => {
     setLaedt(true);
     setFehler("");
@@ -2264,6 +2267,13 @@ function TerminVerwaltung({
       setRegeln(
         Array.isArray(e.erinnerungen) ? e.erinnerungen : ERINNERUNG_STANDARD
       );
+      // Eigener Versuch: eine aeltere Version kennt diesen Punkt noch nicht
+      try {
+        const p = await api("pushabos");
+        setAbos(Array.isArray(p.leute) ? p.leute : []);
+      } catch {
+        setAbos([]);
+      }
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Fehler beim Laden.");
     } finally {
@@ -2697,6 +2707,46 @@ function TerminVerwaltung({
           <Plus className="h-[18px] w-[18px]" />
           {"Erinnerung hinzuf\u00FCgen"}
         </button>
+      </div>
+
+      <h2 className="mb-2 text-[15px] font-semibold text-ink">
+        {"Wer Erinnerungen eingeschaltet hat"}
+      </h2>
+      <p className="mb-3 text-[12.5px] text-ink-mute">
+        {"Der Name kommt aus dem Profil in der App. Wer dort nichts eingetragen hat, erscheint ohne Namen."}
+      </p>
+
+      <div className="mb-6">
+        {abos.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-greige-300 px-4 py-5 text-center text-[13px] text-ink-mute">
+            {"Noch niemand \u2013 die Erinnerungen werden in der App unter Profil eingeschaltet."}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {abos.map((p, i) => (
+              <div
+                key={(p.name || "ohne") + "-" + i}
+                className="flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-greige-100 text-taupe-600">
+                  <UserRound className="h-[18px] w-[18px]" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+                  {p.name || (
+                    <span className="font-normal italic text-ink-mute">
+                      {"ohne Namen"}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ))}
+            <p className="pt-1 text-[12.5px] text-ink-mute">
+              {abos.length === 1
+                ? "1 Ger\u00E4t bekommt Erinnerungen."
+                : abos.length + " Ger\u00E4te bekommen Erinnerungen."}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -3554,7 +3604,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: PROFIL-AUFGERAEUMT
+        Stand: NAME-IM-PROFIL
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button

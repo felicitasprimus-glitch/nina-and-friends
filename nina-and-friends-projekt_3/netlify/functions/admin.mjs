@@ -898,6 +898,30 @@ export default async function handler(request) {
     }
 
     // --- Erinnerungs-Zeitpunkte: auflisten ---
+    // --- Wer hat die Erinnerungen eingeschaltet? ---
+    if (aktion === "pushabos" && request.method === "GET") {
+      const store = getStore({ name: "nina-pushabos", consistency: "strong" });
+      const { blobs } = await store.list();
+      const leute = [];
+      await Promise.all(
+        blobs.map(async ({ key }) => {
+          const sub = await store.get(key, { type: "json" });
+          if (!sub) return;
+          leute.push({
+            name: String(sub.name || "").trim(),
+            seit: sub.seit || "",
+          });
+        })
+      );
+      // Mit Namen zuerst, danach alphabetisch
+      leute.sort((a, b) => {
+        if (!a.name && b.name) return 1;
+        if (a.name && !b.name) return -1;
+        return a.name.localeCompare(b.name, "de");
+      });
+      return json({ anzahl: leute.length, leute });
+    }
+
     if (aktion === "erinnerungen" && request.method === "GET") {
       const liste = await erinnerungStore().get("regeln", { type: "json" });
       return json({ erinnerungen: Array.isArray(liste) ? liste : null });

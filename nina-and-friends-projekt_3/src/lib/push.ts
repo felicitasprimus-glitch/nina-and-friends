@@ -1,6 +1,8 @@
 // Client-Helfer fuer Web-Push.
 // Der oeffentliche VAPID-Schluessel darf im Browser stehen.
 
+import { nameLesen } from "./profil";
+
 const VAPID_PUBLIC_KEY =
   "BE8ZXB74OIfDIRTcQN_WcADFppJwC6XNi9B-IuzG-Mw7lkmjl_5iPoZYscLJyIoHWK13vaFlwsZ5Guj5XmHao1s";
 
@@ -86,8 +88,27 @@ export async function erinnerungenAktivieren(): Promise<PushStatus> {
   await fetch("/api/push/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ subscription: abo }),
+    body: JSON.stringify({ subscription: abo, name: nameLesen() }),
   });
 
   return "granted";
+}
+
+// Den Namen nachtragen, wenn er im Profil spaeter geaendert wird.
+// Laeuft still im Hintergrund - wer keine Erinnerungen an hat, schickt nichts.
+export async function namenMelden(): Promise<void> {
+  if (!pushMoeglich()) return;
+  if (Notification.permission !== "granted") return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const abo = await reg.pushManager.getSubscription();
+    if (!abo) return;
+    await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscription: abo, name: nameLesen() }),
+    });
+  } catch {
+    // Nicht schlimm - beim naechsten Aktivieren geht der Name mit
+  }
 }

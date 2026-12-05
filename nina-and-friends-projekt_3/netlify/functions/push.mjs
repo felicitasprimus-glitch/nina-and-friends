@@ -31,7 +31,22 @@ export default async function handler(req) {
 
   const store = getStore({ name: "nina-pushabos", consistency: "strong" });
   const key = await schluessel(sub.endpoint);
-  await store.setJSON(key, sub);
+
+  // Name aus dem Profil, damit im Admin sichtbar ist, wer Erinnerungen an hat.
+  // Kommt keiner mit, bleibt ein frueher gemeldeter Name stehen.
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 40) : "";
+  let vorher = null;
+  try {
+    vorher = await store.get(key, { type: "json" });
+  } catch {
+    vorher = null;
+  }
+
+  await store.setJSON(key, {
+    ...sub,
+    name: name || (vorher && vorher.name) || "",
+    seit: (vorher && vorher.seit) || new Date().toISOString(),
+  });
 
   return json({ ok: true });
 }

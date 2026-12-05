@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import PushReminders from "../components/PushReminders";
+import { nameLesen, nameSpeichern } from "../lib/profil";
+import { namenMelden } from "../lib/push";
 import {
   CalendarDays,
   Download,
@@ -509,12 +511,47 @@ export function FavoritesPage() {
 /* ---------- Profil ---------- */
 
 export function ProfilePage() {
+  const [name, setName] = useState(nameLesen);
+
+  // Beim Tippen sofort merken, beim Verlassen des Feldes den Namen
+  // an die Erinnerungen nachmelden (falls welche eingeschaltet sind).
+  const aendern = (wert: string) => {
+    setName(wert);
+    nameSpeichern(wert);
+  };
+
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{T.profil}</h1>
       <p className="mb-5 text-[13.5px] text-ink-mute">
         {"Deine Erinnerungen und was du dir gemerkt hast."}
       </p>
+
+      <div className="mb-4 rounded-xl2 border border-greige-100 bg-cream p-4 shadow-soft">
+        <label
+          htmlFor="naf-name"
+          className="mb-1.5 block text-[13px] font-medium text-ink-soft"
+        >
+          {"Dein Name"}
+        </label>
+        <input
+          id="naf-name"
+          value={name}
+          onChange={(e) => aendern(e.target.value)}
+          onBlur={() => {
+            namenMelden();
+          }}
+          maxLength={40}
+          placeholder="z. B. Antonia"
+          autoComplete="given-name"
+          className="h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[15px] outline-none focus:border-taupe-400"
+        />
+        <p className="mt-2 text-[12px] leading-relaxed text-ink-mute">
+          {name
+            ? "Gespeichert – du wirst auf der Startseite damit begrüßt. Der Name bleibt auf diesem Gerät."
+            : "Nur für die Begrüßung auf der Startseite. Der Name bleibt auf diesem Gerät."}
+        </p>
+      </div>
 
       <PushReminders />
 

@@ -14,6 +14,7 @@ import {
 import { T } from "../data/content";
 import { useKategorien } from "../hooks/useKategorien";
 import { useHomeTrainings } from "../hooks/useContent";
+import { useName } from "../lib/profil";
 
 // Vorgabe, solange im Admin nichts eigenes gespeichert ist
 const standardQuickTiles = [
@@ -31,6 +32,7 @@ export default function HomePage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const { haupt, schnellzugriffe, termine } = useKategorien();
+  const name = useName();
 
   // Im Admin gepflegte Termine haben Vorrang. Vergangene fallen raus.
   const heute = new Date();
@@ -53,6 +55,11 @@ export default function HomePage() {
       {/* Hero */}
       <section className="flex items-start gap-3">
         <div className="min-w-0 flex-1 pt-1">
+          {name ? (
+            <p className="mb-1 truncate text-[13px] font-medium uppercase tracking-[0.08em] text-taupe-600">
+              {"Hallo " + name}
+            </p>
+          ) : null}
           <h1 className="serif text-[34px] font-semibold leading-[1.04] text-ink sm:text-[42px]">
             {T.heroTitle}
           </h1>
