@@ -39,13 +39,13 @@ import {
   useContent,
   useContentById,
   useContentsByCategory,
-  useSearch,
   useUpcomingByCategory,
 } from "../hooks/useContent";
+import { useSuche } from "../hooks/useSuche";
 import { useDelayedReady } from "../hooks/useDelayedReady";
 import { useFavorites } from "../hooks/useFavorites";
 import { useSeitenImBereich } from "../hooks/useSeiten";
-import { useDateienImBereich } from "../hooks/useDateien";
+import { useDateienImBereich, type DateiEintrag } from "../hooks/useDateien";
 
 /* ---------- Kategorie-Unterseite ---------- */
 
@@ -441,10 +441,78 @@ export function DetailPage() {
 
 /* ---------- Suche ---------- */
 
+// Eine Zeile in den Suchergebnissen fuer eine hochgeladene Datei
+function DateiTreffer({
+  datei,
+  bereichName,
+}: {
+  datei: DateiEintrag;
+  bereichName: string;
+}) {
+  const istVideo = datei.art === "youtube" || datei.typ?.startsWith("video/");
+  const voll = datei.url.startsWith("http")
+    ? datei.url
+    : window.location.origin + datei.url;
+
+  return (
+    <div className="rounded-xl2 border border-greige-100 bg-cream shadow-soft">
+      <a
+        href={datei.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center gap-3 px-3 py-3"
+      >
+        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-greige-100 text-taupe-600">
+          {datei.vorschauUrl ? (
+            <img
+              src={datei.vorschauUrl}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+          ) : istVideo ? (
+            <Play className="h-5 w-5" />
+          ) : datei.art === "link" ? (
+            <ExternalLink className="h-5 w-5" />
+          ) : datei.istBild ? (
+            <ImageIcon className="h-5 w-5" />
+          ) : (
+            <FileText className="h-5 w-5" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-ink">
+            {datei.titel || datei.dateiname}
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] text-ink-mute">
+            {bereichName || "Ohne Bereich"}
+          </span>
+        </span>
+      </a>
+      {datei.art === "datei" ? (
+        <div className="px-3 pb-3">
+          <a
+            href={downloadLink(voll, datei.dateiname)}
+            download={datei.dateiname || undefined}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-greige-200 bg-white text-[12.5px] font-medium text-ink-soft transition hover:bg-greige-100"
+          >
+            <Download className="h-4 w-4" />
+            Herunterladen
+          </a>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const results = useSearch(query);
+  const treffer = useSuche(query);
+  const { alle } = useKategorien();
+
+  const bereichName = (slug: string) =>
+    alle.find((k) => k.slug === slug)?.title || "";
 
   const update = (v: string) => {
     setQuery(v);
@@ -460,20 +528,62 @@ export function SearchPage() {
 
       <div className="mt-6">
         {query.trim() === "" ? (
-          <EmptyState
-            title={T.searchStartTitle}
-            text={T.searchStartText}
-          />
-        ) : results.length === 0 ? (
+          <EmptyState title={T.searchStartTitle} text={T.searchStartText} />
+        ) : treffer.gesamt === 0 ? (
           <EmptyState title={T.searchEmptyTitle} text={T.searchEmptyText} />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-7">
             <p className="text-[13px] text-ink-mute">
-              {results.length} {T.results}
+              {treffer.gesamt} {T.results}
             </p>
-            {results.map((item) => (
-              <ContentCard key={item.id} item={item} />
-            ))}
+
+            {treffer.dateien.length > 0 ? (
+              <section>
+                <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.07em] text-taupe-600">
+                  {"Dateien und Links"}
+                </h2>
+                <div className="space-y-2.5">
+                  {treffer.dateien.map((d) => (
+                    <DateiTreffer
+                      key={d.id}
+                      datei={d}
+                      bereichName={bereichName(d.bereich)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {treffer.inhalte.length > 0 ? (
+              <section>
+                <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.07em] text-taupe-600">
+                  {"Inhalte"}
+                </h2>
+                <div className="space-y-3">
+                  {treffer.inhalte.map((item) => (
+                    <ContentCard key={item.id} item={item} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {treffer.kategorien.length > 0 ? (
+              <section>
+                <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.07em] text-taupe-600">
+                  {"Bereiche"}
+                </h2>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {treffer.kategorien.map((k) => (
+                    <CategoryTile
+                      key={k.slug}
+                      slug={k.slug}
+                      title={k.title}
+                      icon={k.icon}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </div>
         )}
       </div>

@@ -31,6 +31,7 @@ import {
 import { useKategorien } from "../hooks/useKategorien";
 import type { QuickLink } from "../hooks/useKategorien";
 import { useDateien } from "../hooks/useDateien";
+import { DialogProvider, useDialog } from "../components/Dialog";
 import {
   hauptKategorien as eingebauteHaupt,
   unterKategorien as eingebauteUnter,
@@ -662,6 +663,7 @@ function SeitenVorschau({
 
 function Baukasten({ token, abmelden }: { token: string; abmelden: () => void }) {
   const api = useApi(token, abmelden);
+  const { frage, nachfrage } = useDialog();
 
   const [seiten, setSeiten] = useState<SeitenInfo[]>([]);
   const [seite, setSeite] = useState<string | null>(null);
@@ -720,7 +722,9 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
   };
 
   const neueSeite = async () => {
-    const name = window.prompt("Wie soll die neue Seite heissen?");
+    const name = await frage("Wie soll die neue Seite heissen?", "", {
+      bestaetigen: "Anlegen",
+    });
     if (!name || !name.trim()) return;
     setLaedt(true);
     setFehler("");
@@ -752,7 +756,9 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
   };
 
   const vorlageWaehlen = async (v: (typeof VORLAGEN)[number]) => {
-    const name = window.prompt("Wie soll dein Event heissen?", v.name);
+    const name = await frage("Wie soll dein Event heissen?", v.name, {
+      bestaetigen: "Anlegen",
+    });
     if (!name || !name.trim()) return;
     setLaedt(true);
     setFehler("");
@@ -848,7 +854,7 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
   };
 
   const loeschen = async (id: string) => {
-    if (!window.confirm("Diesen Baustein wirklich loeschen?")) return;
+    if (!(await nachfrage("Diesen Baustein wirklich l\u00F6schen?", { bestaetigen: "L\u00F6schen" }))) return;
     setFehler("");
     try {
       await api("bausteine?id=" + encodeURIComponent(id), { method: "DELETE" });
@@ -861,9 +867,10 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
   const seiteLoeschen = async () => {
     if (!seite) return;
     if (
-      !window.confirm(
-        "Die ganze Seite wirklich loeschen? Das kann nicht rueckgaengig gemacht werden."
-      )
+      !(await nachfrage(
+        "Die ganze Seite wirklich l\u00F6schen? Das l\u00E4sst sich nicht r\u00FCckg\u00E4ngig machen.",
+        { bestaetigen: "L\u00F6schen" }
+      ))
     )
       return;
     setSpeichert(true);
@@ -1562,6 +1569,7 @@ function DateiVerwaltung({
   startFilter?: string;
 }) {
   const api = useApi(token, abmelden);
+  const { frage, nachfrage } = useDialog();
   const { alle: kategorien, finde: kategorieFinden, tiefe } = useKategorien();
   const [dateien, setDateien] = useState<DateiInfo[]>([]);
   const [laedt, setLaedt] = useState(true);
@@ -1799,7 +1807,7 @@ function DateiVerwaltung({
   };
 
   const loeschen = async (id: string) => {
-    if (!window.confirm("Diesen Eintrag wirklich loeschen?")) return;
+    if (!(await nachfrage("Diesen Eintrag wirklich l\u00F6schen?", { bestaetigen: "L\u00F6schen" }))) return;
     setFehler("");
     try {
       await api("dateien?id=" + encodeURIComponent(id), { method: "DELETE" });
@@ -1812,8 +1820,8 @@ function DateiVerwaltung({
   // Titel eines Eintrags nachtraeglich setzen oder aendern.
   // Leer lassen heisst: die Kachel zeigt nur das Bild.
   const titelAendern = async (id: string, bisher: string) => {
-    const neu = window.prompt(
-      "Titel der Kachel (leer lassen = nur das Bild zeigen):",
+    const neu = await frage(
+      "Titel der Kachel. Leer lassen hei\u00DFt: es wird nur das Bild gezeigt.",
       bisher
     );
     if (neu === null) return;
@@ -2233,6 +2241,7 @@ function TerminVerwaltung({
   abmelden: () => void;
 }) {
   const api = useApi(token, abmelden);
+  const { nachfrage } = useDialog();
   const [termine, setTermine] = useState<TerminInfo[]>([]);
   const [laedt, setLaedt] = useState(true);
   const [laeuft, setLaeuft] = useState(false);
@@ -2423,7 +2432,7 @@ function TerminVerwaltung({
   };
 
   const loeschen = async (id: string) => {
-    if (!window.confirm("Diesen Termin wirklich loeschen?")) return;
+    if (!(await nachfrage("Diesen Termin wirklich l\u00F6schen?", { bestaetigen: "L\u00F6schen" }))) return;
     setFehler("");
     try {
       await api("termine?id=" + encodeURIComponent(id), { method: "DELETE" });
@@ -2444,11 +2453,12 @@ function TerminVerwaltung({
     const alt = termine.filter(istVorbei);
     if (alt.length === 0) return;
     if (
-      !window.confirm(
+      !(await nachfrage(
         alt.length === 1
-          ? "Den vergangenen Termin loeschen?"
-          : alt.length + " vergangene Termine loeschen?"
-      )
+          ? "Den vergangenen Termin l\u00F6schen?"
+          : alt.length + " vergangene Termine l\u00F6schen?",
+        { bestaetigen: "L\u00F6schen" }
+      ))
     )
       return;
     setLaeuft(true);
@@ -2831,6 +2841,7 @@ function KategorieVerwaltung({
   oeffneDateien: (slug: string) => void;
 }) {
   const api = useApi(token, abmelden);
+  const { frage, nachfrage } = useDialog();
   const { alle: alleKats, tiefe } = useKategorien();
   const { dateien: alleDateien } = useDateien();
   const [eigene, setEigene] = useState<EigeneKat[]>([]);
@@ -2877,7 +2888,7 @@ function KategorieVerwaltung({
   // Kategorie umbenennen. Der Slug bleibt gleich, damit die
   // zugeordneten Dateien erhalten bleiben.
   const umbenennen = async (slug: string, bisher: string) => {
-    const neu = window.prompt("Neuer Name f\u00FCr die Kategorie:", bisher);
+    const neu = await frage("Neuer Name f\u00FCr die Kategorie:", bisher);
     if (neu === null) return;
     const wert = neu.trim();
     if (!wert || wert === bisher) return;
@@ -2920,8 +2931,8 @@ function KategorieVerwaltung({
     schnellSpeichern(neu);
   };
 
-  const schnellEntfernen = (i: number) => {
-    if (!window.confirm("Diesen Schnellzugriff entfernen?")) return;
+  const schnellEntfernen = async (i: number) => {
+    if (!(await nachfrage("Diesen Schnellzugriff entfernen?", { bestaetigen: "Entfernen" }))) return;
     schnellSpeichern(schnell.filter((_, n) => n !== i));
   };
 
@@ -2944,9 +2955,10 @@ function KategorieVerwaltung({
 
   // Den grauen Text unter der Ueberschrift der Kategorieseite aendern
   const beschreibungAendern = async (slug: string, bisher: string) => {
-    const neu = window.prompt(
-      "Text unter der \u00DCberschrift (leer lassen = kein Text):",
-      bisher
+    const neu = await frage(
+      "Text unter der \u00DCberschrift. Leer lassen hei\u00DFt: kein Text.",
+      bisher,
+      { mehrzeilig: true }
     );
     if (neu === null) return;
     const wert = neu.trim();
@@ -3003,9 +3015,10 @@ function KategorieVerwaltung({
 
   const loeschen = async (slug: string) => {
     if (
-      !window.confirm(
-        "Diese Kategorie wirklich loeschen? Alle Unterordner darunter werden mit entfernt. Die Dateien bleiben erhalten und stehen danach unter \u201EOhne Kategorie\u201C."
-      )
+      !(await nachfrage(
+        "Diese Kategorie wirklich l\u00F6schen? Alle Unterordner darunter werden mit entfernt. Die Dateien bleiben erhalten und stehen danach unter \u201EOhne Kategorie\u201C.",
+        { bestaetigen: "L\u00F6schen" }
+      ))
     )
       return;
     setFehler("");
@@ -3042,6 +3055,24 @@ function KategorieVerwaltung({
 
   const parentTitel = (slug?: string) =>
     slug ? alleKats.find((h) => h.slug === slug)?.title || slug : "";
+
+  // Der ganze Weg zu einer Kategorie, z. B. "Rezepte > Team-Rezepthefte".
+  // In der Auswahlliste auf dem Handy sind Einrueckungen nicht zu sehen -
+  // mit dem ganzen Weg erkennt man auch dort, was wo drinliegt, und kann
+  // einen Unterordner als uebergeordnete Kategorie waehlen.
+  const pfad = (slug: string): string => {
+    const teile: string[] = [];
+    let lauf: string | undefined = slug;
+    let schutz = 0;
+    while (lauf && schutz < 10) {
+      const k = alleKats.find((x) => x.slug === lauf);
+      if (!k) break;
+      teile.unshift(k.title);
+      lauf = k.parent;
+      schutz += 1;
+    }
+    return teile.join(" › ");
+  };
 
   // Anzahl der Dateien je Kategorie. Die fest im Code hinterlegten
   // Eintraege bleiben aussen vor, sie lassen sich hier nicht loeschen.
@@ -3305,18 +3336,18 @@ function KategorieVerwaltung({
         <select
           value={parent}
           onChange={(e) => setParent(e.target.value)}
-          className="mb-4 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400"
+          className="mb-1.5 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400"
         >
           <option value="">Eigene Hauptkategorie</option>
           {alleKats.map((k) => (
             <option key={k.slug} value={k.slug}>
-              {"\u00A0".repeat((tiefe[k.slug] || 0) * 3) +
-                (tiefe[k.slug] ? "\u21B3 " : "") +
-                "Unterordner von: " +
-                k.title}
+              {"In: " + pfad(k.slug)}
             </option>
           ))}
         </select>
+        <p className="mb-4 text-[12px] leading-relaxed text-ink-mute">
+          {"Hier steht jeder Ordner mit seinem ganzen Weg, z. B. \u201ERezepte \u203A Team-Rezepthefte\u201C. Du kannst auch einen Unterordner w\u00E4hlen \u2013 dann liegt die neue Kategorie darin."}
+        </p>
 
         {fehler ? (
           <p className="mb-3 rounded-md border border-greige-200 bg-offwhite px-3 py-2 text-[13px] text-ink-soft">
@@ -3601,10 +3632,11 @@ export default function AdminPage() {
 
   if (!token) return <Anmeldung onToken={merken} />;
   return (
+    <DialogProvider>
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: NAME-IM-PROFIL
+        Stand: SUCHE-UND-TITEL
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
@@ -3678,5 +3710,6 @@ export default function AdminPage() {
         />
       )}
     </div>
+    </DialogProvider>
   );
 }
