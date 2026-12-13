@@ -210,6 +210,8 @@ function dateiAusgabe(r) {
     url,
     vorschauUrl,
     istBild,
+    // Fehlt das Feld, ist die Datei teilbar
+    teilbar: r.nichtTeilbar !== true,
   };
 }
 
@@ -528,6 +530,8 @@ export default async function handler(request) {
         titel: (body.titel || "").trim(),
         // Ausdruecklich ohne Titel: dann bleibt die Kachel unbeschriftet
         ohneTitel: body.ohneTitel === true,
+        // Nur wenn ausdruecklich abgewaehlt, ist die Datei nicht teilbar
+        nichtTeilbar: body.teilbar === false,
         erstellt: Date.now(),
         medienKey: "",
         vorschauKey: "",
@@ -626,6 +630,16 @@ export default async function handler(request) {
         if (titel.length > 120)
           return json({ error: "Der Titel ist zu lang (max. 120 Zeichen)." }, 400);
         const neu = { ...rec, titel, ohneTitel: titel === "" };
+        await ds.setJSON(String(body.id), neu);
+        return json({ datei: dateiAusgabe(neu) });
+      }
+
+      // Teilen erlauben oder sperren
+      if (body.id && body.teilbar !== undefined) {
+        const ds = dateienStore();
+        const rec = await ds.get(String(body.id), { type: "json" });
+        if (!rec) return json({ error: "Eintrag nicht gefunden" }, 404);
+        const neu = { ...rec, nichtTeilbar: body.teilbar === false };
         await ds.setJSON(String(body.id), neu);
         return json({ datei: dateiAusgabe(neu) });
       }

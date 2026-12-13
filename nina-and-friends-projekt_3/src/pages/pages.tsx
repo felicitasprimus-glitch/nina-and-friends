@@ -243,15 +243,17 @@ export function CategoryPage() {
                           Herunterladen
                         </a>
                       ) : null}
-                      <KundenTeilen
-                        url={
-                          d.url.startsWith("http")
-                            ? d.url
-                            : window.location.origin + d.url
-                        }
-                        title={d.titel}
-                        text={d.titel}
-                      />
+                      {d.teilbar === false ? null : (
+                        <KundenTeilen
+                          url={
+                            d.url.startsWith("http")
+                              ? d.url
+                              : window.location.origin + d.url
+                          }
+                          title={d.titel}
+                          text={d.titel}
+                        />
+                      )}
                     </div>
                   </div>
                 ))}
@@ -537,17 +539,18 @@ export function SearchPage() {
               {treffer.gesamt} {T.results}
             </p>
 
-            {treffer.dateien.length > 0 ? (
+            {treffer.kategorien.length > 0 ? (
               <section>
                 <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.07em] text-taupe-600">
-                  {"Dateien und Links"}
+                  {"Bereiche"}
                 </h2>
-                <div className="space-y-2.5">
-                  {treffer.dateien.map((d) => (
-                    <DateiTreffer
-                      key={d.id}
-                      datei={d}
-                      bereichName={bereichName(d.bereich)}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {treffer.kategorien.map((k) => (
+                    <CategoryTile
+                      key={k.slug}
+                      slug={k.slug}
+                      title={k.title}
+                      icon={k.icon}
                     />
                   ))}
                 </div>
@@ -567,18 +570,17 @@ export function SearchPage() {
               </section>
             ) : null}
 
-            {treffer.kategorien.length > 0 ? (
+            {treffer.dateien.length > 0 ? (
               <section>
                 <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.07em] text-taupe-600">
-                  {"Bereiche"}
+                  {"Dateien und Links"}
                 </h2>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  {treffer.kategorien.map((k) => (
-                    <CategoryTile
-                      key={k.slug}
-                      slug={k.slug}
-                      title={k.title}
-                      icon={k.icon}
+                <div className="space-y-2.5">
+                  {treffer.dateien.map((d) => (
+                    <DateiTreffer
+                      key={d.id}
+                      datei={d}
+                      bereichName={bereichName(d.bereich)}
                     />
                   ))}
                 </div>

@@ -25,6 +25,9 @@ function dateiAusgabe(r) {
     url,
     vorschauUrl,
     istBild,
+    // Fehlt das Feld, ist die Datei teilbar - so bleiben alle bisherigen
+    // Eintraege unveraendert teilbar.
+    teilbar: r.nichtTeilbar !== true,
   };
 }
 

@@ -13,6 +13,8 @@ export interface DateiEintrag {
   url: string;
   vorschauUrl: string;
   istBild: boolean;
+  // Fehlt das Feld (alte Eintraege), gilt die Datei als teilbar
+  teilbar?: boolean;
 }
 
 let zwischenspeicher: DateiEintrag[] | null = null;

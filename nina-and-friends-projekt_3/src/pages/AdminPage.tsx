@@ -1451,6 +1451,8 @@ interface DateiInfo {
   url: string;
   vorschauUrl: string;
   istBild: boolean;
+  // Fehlt das Feld (alte Eintraege), gilt die Datei als teilbar
+  teilbar?: boolean;
 }
 
 function dateiZuBase64(datei: File): Promise<string> {
@@ -1580,6 +1582,7 @@ function DateiVerwaltung({
   const [vorschau, setVorschau] = useState<File | null>(null);
   const [fortschritt, setFortschritt] = useState("");
   const [ohneTitel, setOhneTitel] = useState(false);
+  const [teilbar, setTeilbar] = useState(true);
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [laeuft, setLaeuft] = useState(false);
@@ -1625,6 +1628,7 @@ function DateiVerwaltung({
       bereich,
       titel: eigenerTitel,
       ohneTitel,
+      teilbar,
     };
       if (supabaseAktiv()) {
         // Grosse Dateien: signierte URL vom Server holen (umgeht RLS)
@@ -1747,6 +1751,7 @@ function DateiVerwaltung({
         bereich,
         titel: ohneTitel ? "" : titel.trim(),
         ohneTitel,
+        teilbar,
       };
       if (art === "youtube") {
         if (!youtubeUrl.trim()) {
@@ -1841,6 +1846,28 @@ function DateiVerwaltung({
     }
   };
 
+  // Festlegen, ob das Team diese Datei an Kundinnen weitergeben darf.
+  // Gesperrt heisst nur: der Teilen-Knopf verschwindet in der App.
+  // Ansehen und Herunterladen bleibt fuers Team moeglich.
+  const teilbarSetzen = async (id: string, teilbar: boolean) => {
+    setFehler("");
+    // Sofort umschalten, damit es sich flott anfuehlt
+    setDateien((liste) =>
+      liste.map((d) => (d.id === id ? { ...d, teilbar } : d))
+    );
+    try {
+      await api("dateien", {
+        method: "PATCH",
+        body: JSON.stringify({ id, teilbar }),
+      });
+    } catch (e) {
+      setDateien((liste) =>
+        liste.map((d) => (d.id === id ? { ...d, teilbar: !teilbar } : d))
+      );
+      setFehler(e instanceof Error ? e.message : "Ändern fehlgeschlagen.");
+    }
+  };
+
   const bereicheMitDateien = Array.from(
     new Set([...dateien.map((d) => d.bereich), ...(filter ? [filter] : [])])
   );
@@ -1925,6 +1952,20 @@ function DateiVerwaltung({
             className="h-4 w-4 accent-taupe-500"
           />
           {"Ohne Titel \u2013 die Kachel zeigt nur das Bild"}
+        </label>
+        <label className="mb-3 flex cursor-pointer items-start gap-2 text-[13px] text-ink-soft">
+          <input
+            type="checkbox"
+            checked={!teilbar}
+            onChange={(e) => setTeilbar(!e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-taupe-500"
+          />
+          <span>
+            {"Nur f\u00FCrs Team \u2013 kein Teilen-Knopf in der App"}
+            <span className="mt-0.5 block text-[12px] text-ink-mute">
+              {"Das Team kann die Datei weiter ansehen und herunterladen, aber nicht an Kundinnen weitergeben."}
+            </span>
+          </span>
         </label>
 
         {art === "datei" ? (
@@ -2171,11 +2212,37 @@ function DateiVerwaltung({
                 </button>
               </div>
               <div className="mt-2.5">
-                <KundenTeilen
-                  url={d.url.startsWith("http") ? d.url : window.location.origin + d.url}
-                  title={d.titel}
-                  text={d.titel}
-                />
+                {d.teilbar === false ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-greige-200 bg-greige-100/60 px-3 py-2">
+                    <Lock className="h-4 w-4 shrink-0 text-ink-mute" />
+                    <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-mute">
+                      {"Nur fürs Team – der Teilen-Knopf wird in der App nicht angezeigt."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => teilbarSetzen(d.id, true)}
+                      className="shrink-0 text-[12.5px] font-medium text-taupe-600 underline underline-offset-2"
+                    >
+                      {"Freigeben"}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <KundenTeilen
+                      url={d.url.startsWith("http") ? d.url : window.location.origin + d.url}
+                      title={d.titel}
+                      text={d.titel}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => teilbarSetzen(d.id, false)}
+                      className="mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-ink-mute transition hover:text-ink"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      {"Teilen sperren"}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))}
@@ -3636,7 +3703,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: SUCHE-UND-TITEL
+        Stand: TEILEN-SPERREN
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
