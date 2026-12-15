@@ -36,6 +36,7 @@ import {
   hauptKategorien as eingebauteHaupt,
   unterKategorien as eingebauteUnter,
   eingebauteDateien,
+  T,
 } from "../data/content";
 import { CategoryIcon, KundenTeilen } from "../components/ui";
 import { supabaseAktiv, supabaseUploadSigniert, base64ZuBlob } from "../lib/supabase";
@@ -70,6 +71,8 @@ interface Baustein {
   medienTyp: string;
   bereich: string;
   fuerKunden: boolean;
+  // Darf das Team diesen Baustein uebernehmen (Text kopieren, Bild speichern)?
+  nutzbar?: boolean;
 }
 
 interface SeitenInfo {
@@ -437,6 +440,23 @@ function BausteinKarte({
         />
       ) : null}
 
+      {baustein.typ === "Trenner" || baustein.typ === "Profil" ? null : (
+        <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-[12.5px] text-ink-soft">
+          <input
+            type="checkbox"
+            checked={baustein.nutzbar !== false}
+            onChange={(e) => onAendern({ nutzbar: e.target.checked })}
+            className="mt-0.5 h-4 w-4 accent-taupe-500"
+          />
+          <span>
+            {"Das Team darf diesen Baustein \u00FCbernehmen"}
+            <span className="mt-0.5 block text-[11.5px] text-ink-mute">
+              {"Text kopieren, Bild oder Video aufs Handy speichern, Link kopieren."}
+            </span>
+          </span>
+        </label>
+      )}
+
       {baustein.typ === "Bild" ||
       baustein.typ === "Datei" ||
       baustein.typ === "Video" ||
@@ -704,7 +724,14 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
     setFehler("");
     try {
       const daten = await api("bausteine?seite=" + encodeURIComponent(name));
-      const liste: Baustein[] = daten.bausteine || [];
+      // Der Server merkt sich das Gegenteil - hier einmal umdrehen,
+      // damit das Haekchen beim naechsten Oeffnen richtig steht
+      const liste: Baustein[] = (daten.bausteine || []).map(
+        (b: Baustein & { nichtNutzbar?: boolean }) => ({
+          ...b,
+          nutzbar: b.nichtNutzbar !== true,
+        })
+      );
       setBausteine(liste);
       setSeite(name);
       const kopf = liste.find((b) => b.seitentitel);
@@ -935,6 +962,7 @@ function Baukasten({ token, abmelden }: { token: string; abmelden: () => void })
         link: b.link,
         knopftext: b.knopftext,
         aktiv: b.aktiv,
+        nutzbar: b.nutzbar !== false,
         // Titel und Untertitel nur beim ersten Baustein
         seitentitel: i === 0 ? titel : "",
         seitentext: i === 0 ? untertitel : "",
@@ -2923,6 +2951,13 @@ function KategorieVerwaltung({
   const [reihe, setReihe] = useState<Record<string, number>>({});
   const [beschreibungen, setBeschreibungen] = useState<Record<string, string>>({});
   const [schnell, setSchnell] = useState<QuickLink[]>([]);
+  // Banner auf der Startseite
+  const [bTitel, setBTitel] = useState("");
+  const [bText, setBText] = useState("");
+  const [bKnopf, setBKnopf] = useState("");
+  const [bZiel, setBZiel] = useState("");
+  const [bAus, setBAus] = useState(false);
+  const [bGespeichert, setBGespeichert] = useState(false);
   const [neuLabel, setNeuLabel] = useState("");
   const [neuZiel, setNeuZiel] = useState("");
 
@@ -2941,6 +2976,25 @@ function KategorieVerwaltung({
       setSchnell(Array.isArray(q.schnellzugriffe) ? q.schnellzugriffe : []);
       const r = await api("kategoriereihe");
       setReihe(r.reihe || {});
+      try {
+        const b = await api("banner");
+        if (b.banner) {
+          setBTitel(b.banner.titel || "");
+          setBText(b.banner.text || "");
+          setBKnopf(b.banner.knopf || "");
+          setBZiel(b.banner.ziel || "");
+          setBAus(b.banner.aus === true);
+        } else {
+          // Noch nichts festgelegt: die eingebauten Texte zum Bearbeiten anbieten
+          setBTitel(T.bannerTitle);
+          setBText(T.bannerText);
+          setBKnopf(T.bannerCta);
+          setBZiel("/bereich/aktuelles");
+          setBAus(false);
+        }
+      } catch {
+        // Aeltere Fassung kennt diesen Punkt noch nicht
+      }
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Fehler beim Laden.");
     } finally {
@@ -3188,6 +3242,28 @@ function KategorieVerwaltung({
       if (pb) return 1;
       return 0;
     });
+
+  // Banner der Startseite speichern
+  const bannerSpeichern = async () => {
+    setFehler("");
+    setBGespeichert(false);
+    try {
+      await api("banner", {
+        method: "POST",
+        body: JSON.stringify({
+          titel: bTitel,
+          text: bText,
+          knopf: bKnopf,
+          ziel: bZiel,
+          aus: bAus,
+        }),
+      });
+      setBGespeichert(true);
+      window.setTimeout(() => setBGespeichert(false), 2500);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
+    }
+  };
 
   // Alles, was im selben Ordner liegt - in der aktuellen Reihenfolge.
   // Verschoben wird immer nur innerhalb der eigenen Ebene: eine
@@ -3446,6 +3522,91 @@ function KategorieVerwaltung({
             <Plus className="h-[18px] w-[18px]" />
           )}
           Kategorie anlegen
+        </button>
+      </div>
+
+      <h2 className="mb-2 text-[15px] font-semibold text-ink">
+        {"Banner auf der Startseite"}
+      </h2>
+      <p className="mb-3 text-[12.5px] text-ink-mute">
+        {"Der breite Kasten mit dem Teamfoto. Das Bild bleibt, Text und Knopf kannst du frei \u00E4ndern."}
+      </p>
+
+      <div className="mb-6 rounded-xl border border-greige-200 bg-white p-4">
+        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+          {"\u00DCberschrift"}
+        </label>
+        <input
+          value={bTitel}
+          onChange={(e) => setBTitel(e.target.value)}
+          maxLength={80}
+          disabled={bAus}
+          className="mb-3 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400 disabled:opacity-50"
+        />
+
+        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+          {"Text darunter"}
+        </label>
+        <textarea
+          value={bText}
+          onChange={(e) => setBText(e.target.value)}
+          maxLength={200}
+          rows={2}
+          disabled={bAus}
+          className="mb-3 w-full rounded-md border border-greige-200 bg-offwhite px-3 py-2 text-[14.5px] outline-none focus:border-taupe-400 disabled:opacity-50"
+        />
+
+        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+          {"Beschriftung des Knopfes"}
+        </label>
+        <input
+          value={bKnopf}
+          onChange={(e) => setBKnopf(e.target.value)}
+          maxLength={40}
+          disabled={bAus}
+          placeholder="leer lassen = kein Knopf"
+          className="mb-1.5 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400 disabled:opacity-50"
+        />
+        <p className="mb-3 text-[12px] leading-relaxed text-ink-mute">
+          {"Leer lassen, dann verschwindet der Knopf."}
+        </p>
+
+        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-soft">
+          {"Wohin der Banner f\u00FChrt"}
+        </label>
+        <select
+          value={bZiel}
+          onChange={(e) => setBZiel(e.target.value)}
+          disabled={bAus}
+          className="mb-1.5 h-11 w-full rounded-md border border-greige-200 bg-offwhite px-3 text-[14.5px] outline-none focus:border-taupe-400 disabled:opacity-50"
+        >
+          <option value="">{"Nirgendwohin \u2013 nur Bild und Text"}</option>
+          {alleKats.map((k) => (
+            <option key={k.slug} value={"/bereich/" + k.slug}>
+              {pfad(k.slug)}
+            </option>
+          ))}
+        </select>
+        <p className="mb-3 text-[12px] leading-relaxed text-ink-mute">
+          {"Gilt f\u00FCr den Knopf und f\u00FCr den ganzen Kasten."}
+        </p>
+
+        <label className="mb-4 flex cursor-pointer items-start gap-2 text-[13px] text-ink-soft">
+          <input
+            type="checkbox"
+            checked={bAus}
+            onChange={(e) => setBAus(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-taupe-500"
+          />
+          <span>{"Banner ganz ausblenden"}</span>
+        </label>
+
+        <button
+          type="button"
+          onClick={bannerSpeichern}
+          className="flex h-11 w-full items-center justify-center rounded-full bg-taupe-600 text-[14px] font-semibold text-white transition hover:bg-taupe-700"
+        >
+          {bGespeichert ? "Gespeichert" : "Banner speichern"}
         </button>
       </div>
 
@@ -3741,7 +3902,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: UNTERORDNER-SORTIEREN
+        Stand: BAUSTEINE-UEBERNEHMEN
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button

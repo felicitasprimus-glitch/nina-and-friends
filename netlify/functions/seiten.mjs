@@ -37,6 +37,8 @@ function zuBaustein(b) {
     medienUrl: b.medienUrl || "",
     medienName: b.medienName || "",
     istBild: b.medienTyp ? String(b.medienTyp).startsWith("image/") : false,
+    // Fehlt das Feld, darf das Team den Baustein uebernehmen
+    nutzbar: b.nichtNutzbar !== true,
   };
 }
 

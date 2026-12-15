@@ -75,9 +75,20 @@ export default async function handler() {
       reihe = {};
     }
 
+    // Banner auf der Startseite (im Admin gepflegt, null = die eingebauten Texte)
+    let banner = null;
+    try {
+      const bs = getStore({ name: "nina-banner", consistency: "strong" });
+      const wert = await bs.get("banner", { type: "json" });
+      if (wert && typeof wert === "object") banner = wert;
+    } catch {
+      banner = null;
+    }
+
     return new Response(
       JSON.stringify({
         kategorien: alle,
+        banner,
         versteckt,
         namen,
         beschreibungen,

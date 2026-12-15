@@ -35,7 +35,16 @@ export interface Termin {
   erinnern?: boolean;
 }
 
+export interface Banner {
+  titel: string;
+  text: string;
+  knopf: string;
+  ziel: string;
+  aus?: boolean;
+}
+
 let termineCache: Termin[] = [];
+let bannerCache: Banner | null = null;
 
 export function useKategorien() {
   const [eigene, setEigene] = useState<Category[]>(zwischenspeicher || []);
@@ -48,6 +57,7 @@ export function useKategorien() {
     schnellCache
   );
   const [termine, setTermine] = useState<Termin[]>(termineCache);
+  const [banner, setBanner] = useState<Banner | null>(bannerCache);
 
   useEffect(() => {
     let aktiv = true;
@@ -74,6 +84,7 @@ export function useKategorien() {
             ? d.schnellzugriffe
             : null;
           termineCache = Array.isArray(d.termine) ? d.termine : [];
+          bannerCache = d.banner && typeof d.banner === "object" ? d.banner : null;
           setEigene(liste);
           setVersteckt(d.versteckt || []);
           setNamen(d.namen || {});
@@ -83,6 +94,7 @@ export function useKategorien() {
             Array.isArray(d.schnellzugriffe) ? d.schnellzugriffe : null
           );
           setTermine(Array.isArray(d.termine) ? d.termine : []);
+          setBanner(d.banner && typeof d.banner === "object" ? d.banner : null);
         })
         .catch(() => {});
     };
@@ -174,6 +186,7 @@ export function useKategorien() {
     reihe,
     schnellzugriffe,
     termine,
+    banner,
     tiefe,
     finde,
     unter,

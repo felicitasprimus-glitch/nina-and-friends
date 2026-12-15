@@ -770,14 +770,13 @@ export function InfoBanner({
 }: {
   title: string;
   text: string;
-  cta: string;
-  to: string;
+  // Leer lassen: dann wird kein Knopf angezeigt
+  cta?: string;
+  // Leer lassen: dann ist der Banner nur ein Bild mit Text, kein Link
+  to?: string;
 }) {
-  return (
-    <Link
-      to={to}
-      className="group relative flex min-h-[150px] items-center overflow-hidden rounded-xl border border-greige-200 shadow-soft transition hover:border-taupe-300"
-    >
+  const inhalt = (
+    <>
       <img
         src={photoTeam}
         alt="Unser Team"
@@ -796,11 +795,26 @@ export function InfoBanner({
         <h3 className="serif text-[22px] font-semibold leading-tight text-ink">
           {title}
         </h3>
-        <p className="mt-1 text-[12.5px] leading-snug text-ink-soft">{text}</p>
-        <span className="mt-3 inline-flex rounded-lg bg-taupe-500 px-4 py-2 text-[12.5px] font-medium text-offwhite shadow-soft transition group-hover:bg-taupe-600">
-          {cta}
-        </span>
+        {text ? (
+          <p className="mt-1 text-[12.5px] leading-snug text-ink-soft">{text}</p>
+        ) : null}
+        {cta ? (
+          <span className="mt-3 inline-flex rounded-lg bg-taupe-500 px-4 py-2 text-[12.5px] font-medium text-offwhite shadow-soft transition group-hover:bg-taupe-600">
+            {cta}
+          </span>
+        ) : null}
       </div>
+    </>
+  );
+
+  const rahmen =
+    "group relative flex min-h-[150px] items-center overflow-hidden rounded-xl border border-greige-200 shadow-soft";
+
+  // Ohne Ziel bleibt der Banner stehen, statt irgendwohin zu fuehren
+  if (!to) return <div className={rahmen}>{inhalt}</div>;
+  return (
+    <Link to={to} className={rahmen + " transition hover:border-taupe-300"}>
+      {inhalt}
     </Link>
   );
 }

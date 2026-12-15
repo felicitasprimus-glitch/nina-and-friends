@@ -31,7 +31,7 @@ const standardQuickTiles = [
 export default function HomePage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { haupt, schnellzugriffe, termine } = useKategorien();
+  const { haupt, schnellzugriffe, termine, banner } = useKategorien();
   const name = useName();
 
   // Im Admin gepflegte Termine haben Vorrang. Vergangene fallen raus.
@@ -114,13 +114,15 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Info-Banner */}
-      <InfoBanner
-        title={T.bannerTitle}
-        text={T.bannerText}
-        cta={T.bannerCta}
-        to="/bereich/aktuelles"
-      />
+      {/* Info-Banner - im Admin aenderbar, dort auch ganz abschaltbar */}
+      {banner?.aus ? null : (
+        <InfoBanner
+          title={banner ? banner.titel : T.bannerTitle}
+          text={banner ? banner.text : T.bannerText}
+          cta={banner ? banner.knopf : T.bannerCta}
+          to={banner ? banner.ziel : "/bereich/aktuelles"}
+        />
+      )}
 
       {/* Alle Bereiche */}
       <section>

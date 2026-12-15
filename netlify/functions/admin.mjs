@@ -295,6 +295,8 @@ function neuerBaustein(body, id) {
     medienUrl: "",
     medienName: "",
     medienTyp: "",
+    // Nur wenn ausdruecklich abgewaehlt, kann das Team ihn nicht uebernehmen
+    nichtNutzbar: body.nutzbar === false,
   };
 }
 
@@ -312,6 +314,7 @@ function uebernehmen(alt, b) {
   if (b.bereich !== undefined) neu.bereich = b.bereich;
   if (b.fuerKunden !== undefined) neu.fuerKunden = b.fuerKunden === true;
   if (b.aktiv !== undefined) neu.aktiv = b.aktiv !== false;
+  if (b.nutzbar !== undefined) neu.nichtNutzbar = b.nutzbar === false;
   return neu;
 }
 
@@ -833,6 +836,31 @@ export default async function handler(request) {
         await rs.setJSON(String(slugs[i]), { slug: slugs[i], pos: i + 1 });
       }
       return json({ ok: true, anzahl: slugs.length });
+    }
+
+    // --- Banner auf der Startseite: lesen ---
+    if (aktion === "banner" && request.method === "GET") {
+      const bs = getStore({ name: "nina-banner", consistency: "strong" });
+      const wert = await bs.get("banner", { type: "json" });
+      return json({ banner: wert && typeof wert === "object" ? wert : null });
+    }
+
+    // --- Banner speichern ---
+    if (aktion === "banner" && request.method === "POST") {
+      const body = await request.json();
+      const bs = getStore({ name: "nina-banner", consistency: "strong" });
+      // Alles leer: zurueck zu den eingebauten Texten
+      const titel = String(body.titel || "").trim().slice(0, 80);
+      const text = String(body.text || "").trim().slice(0, 200);
+      const knopf = String(body.knopf || "").trim().slice(0, 40);
+      const ziel = String(body.ziel || "").trim().slice(0, 200);
+      if (!titel && !text && !knopf) {
+        await bs.delete("banner");
+        return json({ banner: null });
+      }
+      const banner = { titel, text, knopf, ziel, aus: body.aus === true };
+      await bs.setJSON("banner", banner);
+      return json({ banner });
     }
 
     // --- Schnellzugriffe der Startseite: auflisten ---
