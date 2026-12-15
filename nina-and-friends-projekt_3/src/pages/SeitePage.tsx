@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Download, ExternalLink } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Link as LinkIcon,
+} from "lucide-react";
 import {
   BackButton,
   CardSkeleton,
@@ -17,6 +23,8 @@ interface Baustein {
   medienUrl: string;
   medienName: string;
   istBild: boolean;
+  // Fehlt das Feld, darf das Team den Baustein uebernehmen
+  nutzbar?: boolean;
 }
 
 interface SeitenKopf {
@@ -43,8 +51,93 @@ function einbettung(link: string) {
   return null;
 }
 
+// Kleine Knopfreihe unter einem Baustein, mit der das Team ihn
+// uebernehmen kann: Text in die Zwischenablage, Bild oder Video aufs Handy.
+function Uebernehmen({
+  text,
+  datei,
+  dateiName,
+  linkText,
+}: {
+  text?: string;
+  datei?: string;
+  dateiName?: string;
+  linkText?: string;
+}) {
+  const [gemerkt, setGemerkt] = useState("");
+
+  const kopieren = async (was: string, inhalt: string) => {
+    try {
+      await navigator.clipboard.writeText(inhalt);
+    } catch {
+      // Aeltere Browser: Umweg ueber ein unsichtbares Feld
+      const feld = document.createElement("textarea");
+      feld.value = inhalt;
+      feld.style.position = "fixed";
+      feld.style.opacity = "0";
+      document.body.appendChild(feld);
+      feld.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        // Dann eben nicht
+      }
+      document.body.removeChild(feld);
+    }
+    setGemerkt(was);
+    window.setTimeout(() => setGemerkt(""), 2000);
+  };
+
+  const knopf =
+    "inline-flex h-9 items-center gap-1.5 rounded-full border border-greige-200 bg-cream px-3.5 text-[12.5px] font-medium text-ink-soft transition hover:bg-greige-100";
+
+  if (!text && !datei && !linkText) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {text ? (
+        <button type="button" onClick={() => kopieren("text", text)} className={knopf}>
+          {gemerkt === "text" ? (
+            <Check className="h-4 w-4 text-taupe-600" />
+          ) : (
+            <Copy className="h-4 w-4" />
+          )}
+          {gemerkt === "text" ? "Kopiert" : "Text kopieren"}
+        </button>
+      ) : null}
+
+      {datei ? (
+        <a
+          href={datei + (datei.includes("?") ? "&" : "?") + "download"}
+          download={dateiName || undefined}
+          className={knopf}
+        >
+          <Download className="h-4 w-4" />
+          {"Speichern"}
+        </a>
+      ) : null}
+
+      {linkText ? (
+        <button
+          type="button"
+          onClick={() => kopieren("link", linkText)}
+          className={knopf}
+        >
+          {gemerkt === "link" ? (
+            <Check className="h-4 w-4 text-taupe-600" />
+          ) : (
+            <LinkIcon className="h-4 w-4" />
+          )}
+          {gemerkt === "link" ? "Kopiert" : "Link kopieren"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function BausteinAnzeige({ b }: { b: Baustein }) {
   const typ = (b.typ || "text").toLowerCase();
+  const frei = b.nutzbar !== false;
 
   if (typ === "ueberschrift" || typ === "\u00FCberschrift") {
     return (
@@ -72,6 +165,13 @@ function BausteinAnzeige({ b }: { b: Baustein }) {
           <figcaption className="mt-2 text-center text-[12.5px] text-ink-mute">
             {b.text}
           </figcaption>
+        ) : null}
+        {frei ? (
+          <Uebernehmen
+            text={b.text || undefined}
+            datei={b.medienUrl}
+            dateiName={b.medienName}
+          />
         ) : null}
       </figure>
     );
@@ -117,6 +217,14 @@ function BausteinAnzeige({ b }: { b: Baustein }) {
             Video ansehen
           </a>
         ) : null}
+        {frei ? (
+          <Uebernehmen
+            text={b.text || undefined}
+            datei={b.medienUrl || undefined}
+            dateiName={b.medienName}
+            linkText={!b.medienUrl && b.link ? b.link : undefined}
+          />
+        ) : null}
       </div>
     );
   }
@@ -140,6 +248,12 @@ function BausteinAnzeige({ b }: { b: Baustein }) {
           <Download className="h-[18px] w-[18px]" />
           {b.knopftext || b.medienName || "Herunterladen"}
         </a>
+        {frei ? (
+          <Uebernehmen
+            text={b.text || undefined}
+            linkText={b.link || undefined}
+          />
+        ) : null}
       </div>
     );
   }
@@ -162,6 +276,9 @@ function BausteinAnzeige({ b }: { b: Baustein }) {
           <ExternalLink className="h-[18px] w-[18px]" />
           {b.knopftext || "Jetzt ansehen"}
         </a>
+        {frei ? (
+          <Uebernehmen text={b.text || undefined} linkText={b.link} />
+        ) : null}
       </div>
     );
   }
@@ -265,6 +382,7 @@ function BausteinAnzeige({ b }: { b: Baustein }) {
           {absatz}
         </p>
       ))}
+      {frei ? <Uebernehmen text={b.text} /> : null}
     </div>
   );
 }
