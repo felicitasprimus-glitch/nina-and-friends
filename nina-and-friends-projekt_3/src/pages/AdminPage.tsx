@@ -3189,11 +3189,23 @@ function KategorieVerwaltung({
       return 0;
     });
 
-  // Hauptkategorie nach oben oder unten schieben
-  const kategorieVerschieben = async (slug: string, richtung: -1 | 1) => {
-    const liste = sortiertNachReihe(
-      alleKats.filter((k) => !k.parent).map((k) => ({ slug: k.slug }))
+  // Alles, was im selben Ordner liegt - in der aktuellen Reihenfolge.
+  // Verschoben wird immer nur innerhalb der eigenen Ebene: eine
+  // Unterkategorie wandert zwischen ihren Geschwistern, springt aber
+  // nicht aus ihrem Ordner heraus.
+  const geschwister = (slug: string) => {
+    const ich = alleKats.find((k) => k.slug === slug);
+    const eltern = ich?.parent || "";
+    return sortiertNachReihe(
+      alleKats
+        .filter((k) => (k.parent || "") === eltern)
+        .map((k) => ({ slug: k.slug }))
     );
+  };
+
+  // Kategorie nach oben oder unten schieben
+  const kategorieVerschieben = async (slug: string, richtung: -1 | 1) => {
+    const liste = geschwister(slug);
     const pos = liste.findIndex((k) => k.slug === slug);
     const ziel = pos + richtung;
     if (pos < 0 || ziel < 0 || ziel >= liste.length) return;
@@ -3565,7 +3577,7 @@ function KategorieVerwaltung({
         Eingebaute Kategorien
       </h2>
       <p className="mb-3 text-[12.5px] text-ink-mute">
-        {"Pfeile zum Sortieren, Stift zum Umbenennen, \u201ET\u201C f\u00FCr den Text unter der \u00DCberschrift. Entfernte Kategorien stehen weiter unten und lassen sich zur\u00FCckholen."}
+        {"Pfeile zum Sortieren, Stift zum Umbenennen, \u201ET\u201C f\u00FCr den Text unter der \u00DCberschrift. Verschoben wird innerhalb der eigenen Ebene \u2013 ein Unterordner wandert zwischen seinen Geschwistern. Entfernte Kategorien stehen weiter unten und lassen sich zur\u00FCckholen."}
       </p>
       <div className="mb-6 space-y-2">
         {sortiertNachReihe(eingebauteHaupt)
@@ -3595,18 +3607,43 @@ function KategorieVerwaltung({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {eigeneInBaumfolge.map((k) => (
+          {eigeneInBaumfolge.map((k) => {
+            // Platz in der eigenen Ebene - damit die Pfeile am Rand
+            // der Gruppe ausgegraut sind
+            const gruppe = geschwister(k.slug);
+            const platz = gruppe.findIndex((g) => g.slug === k.slug);
+            return (
             <div
               key={k.slug}
               style={
                 tiefe[k.slug]
-                  ? { marginLeft: (tiefe[k.slug] || 0) * 18 }
+                  ? { marginLeft: (tiefe[k.slug] || 0) * 14 }
                   : undefined
               }
-              className="flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3"
+              className="flex items-center gap-2.5 rounded-xl border border-greige-200 bg-white p-3"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
-                <CategoryIcon name={k.icon || "Folder"} className="h-5 w-5" />
+              <div className="flex shrink-0 flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => kategorieVerschieben(k.slug, -1)}
+                  disabled={platz <= 0}
+                  aria-label="Nach oben schieben"
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100 disabled:opacity-30"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => kategorieVerschieben(k.slug, 1)}
+                  disabled={platz < 0 || platz >= gruppe.length - 1}
+                  aria-label="Nach unten schieben"
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100 disabled:opacity-30"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
+                <CategoryIcon name={k.icon || "Folder"} className="h-[18px] w-[18px]" />
               </span>
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-semibold text-ink">
@@ -3624,7 +3661,7 @@ function KategorieVerwaltung({
                 type="button"
                 onClick={() => umbenennen(k.slug, namen[k.slug] || k.title)}
                 aria-label="Kategorie umbenennen"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
               >
                 <Pencil className="h-4 w-4" />
               </button>
@@ -3635,7 +3672,7 @@ function KategorieVerwaltung({
                 }
                 aria-label="Text unter der Ueberschrift aendern"
                 title="Text unter der \u00DCberschrift"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
               >
                 <Heading className="h-4 w-4" />
               </button>
@@ -3643,12 +3680,13 @@ function KategorieVerwaltung({
                 type="button"
                 onClick={() => loeschen(k.slug)}
                 aria-label="Kategorie loeschen"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-mute transition hover:bg-greige-100 hover:text-ink"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -3703,7 +3741,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: TEILEN-SPERREN
+        Stand: UNTERORDNER-SORTIEREN
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
