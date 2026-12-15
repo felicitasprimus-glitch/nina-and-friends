@@ -3317,35 +3317,39 @@ function KategorieVerwaltung({
   ) => {
     const aus = versteckt.includes(slug);
     const angezeigt = namen[slug] || originalTitel;
+    // Platz in der eigenen Ebene - auch Unterkategorien lassen sich
+    // zwischen ihren Geschwistern verschieben
+    const gruppe = geschwister(slug);
+    const platz = gruppe.findIndex((g) => g.slug === slug);
     return (
       <div
         key={slug}
         className={
-          "flex items-center gap-3 rounded-xl border border-greige-200 bg-white p-3 " +
+          "flex items-center gap-2.5 rounded-xl border border-greige-200 bg-white p-3 " +
           (aus ? "opacity-60 " : "") +
-          (eingerueckt ? "ml-6" : "")
+          (eingerueckt ? "ml-4" : "")
         }
       >
-        {!eingerueckt ? (
-          <div className="flex shrink-0 flex-col gap-1">
-            <button
-              type="button"
-              onClick={() => kategorieVerschieben(slug, -1)}
-              aria-label="Nach oben schieben"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100"
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => kategorieVerschieben(slug, 1)}
-              aria-label="Nach unten schieben"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100"
-            >
-              <ArrowDown className="h-4 w-4" />
-            </button>
-          </div>
-        ) : null}
+        <div className="flex shrink-0 flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => kategorieVerschieben(slug, -1)}
+            disabled={platz <= 0}
+            aria-label="Nach oben schieben"
+            className="flex h-6 w-6 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100 disabled:opacity-30"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => kategorieVerschieben(slug, 1)}
+            disabled={platz < 0 || platz >= gruppe.length - 1}
+            aria-label="Nach unten schieben"
+            className="flex h-6 w-6 items-center justify-center rounded-md border border-greige-200 text-ink-soft transition hover:bg-greige-100 disabled:opacity-30"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-greige-100 text-taupe-600">
           <CategoryIcon name={ikon} className="h-5 w-5" />
         </span>
@@ -3902,7 +3906,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-offwhite">
       {/* Deploy-Kontrolle: Stichwort KATALOGORDNER */}
       <div className="mx-auto max-w-2xl px-4 pt-3 text-right text-[11px] text-ink-mute">
-        Stand: BAUSTEINE-UEBERNEHMEN
+        Stand: PFEILE-UEBERALL
       </div>
       <div className="mx-auto flex max-w-2xl gap-2 px-4 pt-4">
         <button
